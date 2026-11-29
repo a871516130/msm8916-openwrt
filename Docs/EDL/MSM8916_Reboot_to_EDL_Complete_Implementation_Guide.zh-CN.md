@@ -252,12 +252,17 @@ static void msm_write_emergency_dload_magic(void)
 
 static int do_msm_poweroff(struct sys_off_data *data)
 {
+	/* 每次重启都把 PS_HOLD 配置为热复位。该寄存器在 PMIC 里：AP 热复位后
+	 * 值仍保留，但冷启动会丢失。任何跳过这步的模式都会依赖残留状态——
+	 * 冷启动后普通 "reboot"、"reboot recovery" 或 sysupgrade 结尾的重启
+	 * 会以默认断电模式释放 PS_HOLD，把设备断电而不是重启。 */
+	if (msm_pon_configure_warm_reset_fn)
+		msm_pon_configure_warm_reset_fn();
+
 	if (data->cmd && (!strcmp(data->cmd, "edl") || !strcmp(data->cmd, "dload"))) {
 		pr_emerg("MSM8916: EDL warm reset sequence (lk2nd-equivalent)\n");
 		msm_write_emergency_dload_magic();
 		qcom_scm_set_edload_mode();
-		if (msm_pon_configure_warm_reset_fn)
-			msm_pon_configure_warm_reset_fn();
 		qcom_scm_halt_pmic_arbiter();
 	}
 
