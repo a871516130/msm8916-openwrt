@@ -80,7 +80,7 @@
   *			       state machine for a given peripheral, using the
 --- a/drivers/power/reset/msm-poweroff.c
 +++ b/drivers/power/reset/msm-poweroff.c
-@@ -8,15 +8,76 @@
+@@ -8,15 +8,91 @@
  #include <linux/kernel.h>
  #include <linux/io.h>
  #include <linux/of.h>
@@ -136,6 +136,23 @@
  
  static int do_msm_poweroff(struct sys_off_data *data)
  {
++	/*
++	 * Program PS_HOLD for warm reset on every restart.
++	 *
++	 * PS_HOLD_RESET_CTL is a PMIC (SPMI) register: the value survives an AP
++	 * warm reset but is lost on a cold boot.  Programming it only for edl and
++	 * dload left every other mode at the mercy of whatever the register
++	 * happened to hold, so "reboot recovery" - and the reboot at the end of a
++	 * sysupgrade - released PS_HOLD in the default power-down state after a cold
++	 * boot and the stick switched off instead of restarting.  EDL only looked
++	 * reliable because it programmed the register itself each time.
++	 *
++	 * Do it here, before the EDL specific steps, so the ordering the lk2nd
++	 * sequence needs is preserved: warm reset, halt the arbiter, release PS_HOLD.
++	 */
++	if (msm_pon_configure_warm_reset_fn)
++		msm_pon_configure_warm_reset_fn();
++
 +	if (data->cmd && (!strcmp(data->cmd, "edl") || !strcmp(data->cmd, "dload"))) {
 +		pr_emerg("MSM8916: EDL warm reset sequence (lk2nd-equivalent)\n");
 +
@@ -143,14 +160,12 @@
 +		 * Reproduce the lk2nd EMERGENCY_DLOAD sequence:
 +		 *   1. Write IMEM EDL cookies (dsb equivalent: mb())
 +		 *   2. Set TCSR_BOOT_MISC_DETECT bit[0] = SCM_EDLOAD_MODE=0x01
-+		 *   3. Configure PM8916 PON PS_HOLD for warm reset
-+		 *   4. Halt PMIC arbiter (SCM SVC=0x9, CMD=0x1)
++		 *   3. Halt PMIC arbiter (SCM SVC=0x9, CMD=0x1)
 +		 * No restart-reason write, no cache flush, no delay.
++		 * PS_HOLD warm reset is already programmed above, for all modes.
 +		 */
 +		msm_write_emergency_dload_magic();
 +		qcom_scm_set_edload_mode();
-+		if (msm_pon_configure_warm_reset_fn)
-+			msm_pon_configure_warm_reset_fn();
 +		qcom_scm_halt_pmic_arbiter();
 +	}
 +
