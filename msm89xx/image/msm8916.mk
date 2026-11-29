@@ -236,7 +236,7 @@ define Device/generic-mf32lt
 	GPT_RECOVERY := 1
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
-		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg 464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
 		luci-app-battery luci-i18n-battery-zh-cn qcom-msm8916-gpu-firmware
 endef
