@@ -59,10 +59,29 @@ done
 
 [ -z "$MODE" ] && MODE="edl"
 
+# Write the lk2nd recovery BCB (bootloader control block) into misc so the
+# NEXT boot lands in recovery.
+#
+# lk2nd's eMMC path reads the recovery message from offset 0 of misc
+# (emmc_get_recovery_msg -> mmc_read at the partition start); the NAND
+# flash_page_size()*1 offset does not apply here.  Only command[32] matters,
+# so one zeroed 512-byte block with "boot-recovery" at offset 0 is enough.
+# lk2nd does not clear the command itself, so the recovery init zeroes misc
+# offset 0 once it has booted (msm89xx/recovery/irfs/init).
+write_recovery_bcb() {
+	[ -b /dev/mmcblk0p16 ] || return 0
+	{
+		printf 'boot-recovery'
+		dd if=/dev/zero bs=1 count=499 2>/dev/null
+	} | dd of=/dev/mmcblk0p16 bs=512 count=1 seek=0 2>/dev/null
+	echo "[*] Wrote boot-recovery BCB to misc (offset 0)"
+}
+
 echo "[*] Rebooting into '$MODE' mode..."
 
 if [ "$FORCE" -eq 1 ]; then
 	echo "[!] Force mode requested: skipping graceful teardown"
+	[ "$MODE" = "recovery" ] && write_recovery_bcb
 	sync
 	exec /sbin/reboot-mode-raw "$MODE"
 fi
@@ -109,4 +128,6 @@ if [ -w /proc/sysrq-trigger ]; then
 fi
 
 echo "[*] Dispatching reboot to hardware ($MODE)..."
+[ "$MODE" = "recovery" ] && write_recovery_bcb
+sync
 exec /sbin/reboot-mode-raw "$MODE"

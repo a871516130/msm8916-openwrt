@@ -16,5 +16,9 @@ START=99
 
 boot() {
 	[ -b /dev/mmcblk0p16 ] || return 0
+	# Clear any lk2nd recovery BCB left at misc offset 0.  The recovery init
+	# zeroes it on a recovery boot, but a normal boot reaching here must never
+	# re-enter recovery either (e.g. a BCB written but the reboot interrupted).
+	dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=0 2>/dev/null
 	dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=2047 2>/dev/null
 }

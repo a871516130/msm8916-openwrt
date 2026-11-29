@@ -193,6 +193,15 @@ while [ $i -lt 20 ]; do
 done
 mdev -s 2>/dev/null
 
+# Consume the lk2nd recovery BCB: lk2nd's eMMC path reads the recovery command
+# from offset 0 of misc but does NOT clear it (the `else goto out` skips the
+# clear for a plain boot-recovery).  Without this the next reboot - and every
+# one after it - would land in recovery again.  Zero misc offset 0 now that the
+# flash is up, so a reboot from here goes back to the production system.
+if [ -b /dev/mmcblk0p16 ]; then
+	dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=0 2>/dev/null
+fi
+
 # Web UI: http://192.168.10.1/ - sysupgrade (-n), write a single partition, or
 # reboot into EDL.  Independent of the other services; -f keeps httpd in the
 # foreground so its log is captured (the applet would otherwise daemonize and
