@@ -244,6 +244,11 @@ main() {
 		ENABLED=$(uci -q get battery.@charge[0].enabled)
 		if [ "$ENABLED" = "0" ]; then
 			# Limit disabled: ensure charging is allowed (still temp-derated).
+			# Drop any latches left over from a limited session.  A stale top-off
+			# epoch would otherwise age past its window on the very first pass
+			# after re-enabling, so the monitor would report the top-off as
+			# already finished and stop charging until capacity fell to resume.
+			rm -f "$TRICKLE_FILE" "$HOT_FILE" 2>/dev/null
 			echo 1 > "$CE" 2>/dev/null
 			echo "$DERATED" > "$CHARGER/constant_charge_current" 2>/dev/null
 			note disabled "limit disabled by config (cap ${cap:-?}%): charging enabled at ${DERATED} uA"
