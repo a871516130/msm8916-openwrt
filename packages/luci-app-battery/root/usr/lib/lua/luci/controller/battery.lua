@@ -5,7 +5,7 @@ require "luci.dispatcher"
 local i18n = require "luci.i18n"
 
 function index()
-    entry({"admin", "status", "battery"}, call("action_status"),
+    entry({"admin", "status", "battery"}, view("battery/status"),
           _("Battery & Charge Limit"), 90)
     entry({"admin", "status", "battery", "data"}, call("action_data"))
 end
@@ -343,16 +343,6 @@ local function collect()
     d.updated = os.date("%H:%M:%S")
 
     return d
-end
-
-function action_status()
-    local flash, err = handle_actions()
-    local d = collect()
-    if flash then
-        d.flash = tr(flash)
-        if err then d.flashclass = "bat-crit" end
-    end
-    luci.template.render("battery/status", { d = d })
 end
 
 function action_data()
