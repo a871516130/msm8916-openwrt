@@ -10,6 +10,11 @@
  * result of a submitted action (POST).  Polling is registered through the
  * framework poll registry so the interval is torn down automatically when the
  * view is left.
+ *
+ * Layout: a hero (battery glyph + headline percentage + status pills + key
+ * stats), then modern cards for the detail groups.  The palette is driven by
+ * CSS custom properties; JS only measures the rendered background once to
+ * pick light or dark so the view matches the active LuCI theme.
  */
 
 var dash = '\u2014';
@@ -19,6 +24,29 @@ function row(label, id, cls) {
 	       '</span><span class="val' + (cls ? ' ' + cls : '') +
 	       '" id="' + id + '">' + dash + '</span></div>';
 }
+
+/* A labelled hero stat cell. */
+function stat(label, id) {
+	return '<div class="bat-stat"><span class="k">' + label +
+	       '</span><span class="val" id="' + id + '">' + dash + '</span></div>';
+}
+
+/* Card shell with a stroke icon + translated title. */
+function card(iconPath, title, body) {
+	return '<div class="bat-card"><div class="bat-card-hd">' +
+	       '<svg viewBox="0 0 24 24" aria-hidden="true">' + iconPath + '</svg>' +
+	       '<h3>' + title + '</h3></div>' +
+	       '<div class="bat-card-bd">' + body + '</div></div>';
+}
+
+/* Minimal stroke icons (24x24 grid, feather-style). */
+var ICON = {
+	pulse: '<path d="M3 12h4l3 8 4-16 3 8h4"/>',
+	clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+	controls: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
+	shield: '<path d="M12 3l7 3v6c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
+	bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>'
+};
 
 return view.extend({
 	dataUrl: null,
@@ -37,6 +65,8 @@ return view.extend({
 		this.root = document.createElement('div');
 		this.root.innerHTML = this.renderMarkup();
 
+		this.applyTheme();
+
 		this.bindChargeButtons();
 		this.bindCurrentForm();
 		this.bindLimitForm();
@@ -47,6 +77,33 @@ return view.extend({
 		poll.add(function() { self.refresh(); }, 5);
 
 		return this.root;
+	},
+
+	/*
+	 * Measure the page background once and flip .bat-dark on the root when it
+	 * is dark, so the CSS palette follows the active theme (material is light,
+	 * BootstrapDark is dark) instead of assuming a fixed scheme.
+	 */
+	applyTheme: function() {
+		var dark = false;
+		var el = document.body;
+		while (el) {
+			var bg = window.getComputedStyle(el).backgroundColor;
+			var m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+			if (m && bg.indexOf('rgba(') === 0 && parseFloat(bg.split(',')[3]) > 0.01) {
+				var lum = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+				dark = lum < 0.5;
+				break;
+			}
+			if (m && bg.indexOf('rgb(') === 0) {
+				var l2 = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
+				dark = l2 < 0.5;
+				break;
+			}
+			el = el.parentElement;
+		}
+		if (this.root)
+			this.root.className = dark ? 'cbi-map bat-page bat-dark' : 'cbi-map bat-page';
 	},
 
 	q: function(id) {
@@ -72,9 +129,11 @@ return view.extend({
 		return '' +
 			'<div class="cbi-map bat-page">' +
 
-			'<div class="bat-hero">' +
-				'<div class="bat-hero-top">' +
-					'<div class="bat-hero-pct"><span id="bat-cappct">' + dash + '</span><span class="sign">%</span></div>' +
+			/* ---- hero ---- */
+			'<div class="bat-hero" id="bat-hero">' +
+				'<div class="bat-hero-main">' +
+					'<div class="bat-ico"><span class="fill" id="bat-ico-fill"></span><span class="bolt">&#9889;</span></div>' +
+					'<div class="bat-pct"><span id="bat-cappct">' + dash + '</span><span class="sign">%</span></div>' +
 					'<div class="bat-hero-meta">' +
 						'<span class="bat-pill" id="bat-status-pill"></span>' +
 						'<span class="bat-pill" id="bat-charger-pill"></span>' +
@@ -83,27 +142,26 @@ return view.extend({
 					'</div>' +
 				'</div>' +
 				'<div class="bat-barwrap" id="bat-barwrap"><div class="bat-bar"><span id="bat-barfill" style="width:0%"></span></div></div>' +
+				'<div class="bat-stats">' +
+					stat(_('Battery temperature'), 'bat-temp') +
+					stat(_('Battery voltage'), 'bat-voltage') +
+					stat(_('Charge current'), 'bat-curr') +
+				'</div>' +
 			'</div>' +
 
-			'<div class="bat-cols">' +
-
-				'<fieldset class="cbi-section bat-col">' +
-					'<legend>' + _('Live status') + '</legend>' +
+			/* ---- detail cards ---- */
+			'<div class="bat-grid">' +
+				card(ICON.pulse, _('Live status'),
 					row(_('Battery status'), 'bat-status') +
 					row(_('Health'), 'bat-health') +
-					row(_('Battery voltage'), 'bat-voltage') +
-					'<div class="bat-row"><span class="lbl">' + _('Battery temperature') + '</span>' +
-						'<span class="val" id="bat-temp-cell"><span id="bat-temp">' + dash + '</span></span></div>' +
 					row(_('Charger'), 'bat-charger') +
-					row(_('Charge current'), 'bat-curr') +
 					row(_('Charge enabled'), 'bat-ce') +
 					row(_('Charge voltage max'), 'bat-cvmax') +
 					row(_('Design capacity'), 'bat-design') +
-					row(_('Full capacity'), 'bat-fullcap') +
-				'</fieldset>' +
+					row(_('Full capacity'), 'bat-fullcap')
+				) +
 
-				'<fieldset class="cbi-section bat-col">' +
-					'<legend>' + _('Runtime on battery') + '</legend>' +
+				card(ICON.clock, _('Runtime on battery'),
 					row(_('On battery for'), 'bat-uptime') +
 					row(_('Estimated remaining'), 'bat-remain') +
 					row(_('Discharge rate'), 'bat-rate') +
@@ -112,125 +170,121 @@ return view.extend({
 					'<div class="bat-row"><span class="lbl">' + _('Session start') + '</span>' +
 						'<span class="val" id="bat-startcell">' + dash + '</span></div>' +
 					row(_('Last session'), 'bat-lastsess') +
-					'<p class="bat-note">' + _('The estimate is derived from the capacity drop since the charger was unplugged, because the PM8916 gauge exposes no current_now.') + '</p>' +
-				'</fieldset>' +
-
+					'<p class="bat-note">' + _('The estimate is derived from the capacity drop since the charger was unplugged, because the PM8916 gauge exposes no current_now.') + '</p>'
+				) +
 			'</div>' +
 
-			'<div class="bat-lower">' +
+			'<div class="bat-grid">' +
 
-				'<fieldset class="cbi-section">' +
-					'<legend>' + _('Charging control') + '</legend>' +
-
+				card(ICON.controls, _('Charging control'),
 					'<form id="bat-charge-form" method="post" action="">' +
 						'<input type="hidden" name="act" value="charge" />' +
 						'<div class="bat-actions">' +
-							'<button type="submit" class="cbi-button cbi-button-positive" name="val" value="1" id="bat-btn-on">' + _('Enable charging') + '</button>' +
-							'<button type="submit" class="cbi-button cbi-button-negative" name="val" value="0" id="bat-btn-off">' + _('Disable charging') + '</button>' +
+							'<button type="button" class="bat-btn pos" id="bat-btn-on">' + _('Enable charging') + '</button>' +
+							'<button type="button" class="bat-btn neg" id="bat-btn-off">' + _('Disable charging') + '</button>' +
 						'</div>' +
 					'</form>' +
 
 					'<form id="bat-curr-form" method="post" action="">' +
 						'<input type="hidden" name="act" value="curr" />' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_cctrl">' + _('Charge current control') + '</label>' +
-							'<div class="cbi-value-field">' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Charge current control') + '</span>' +
+							'<div class="bat-ctl">' +
 								'<select id="bat_cctrl" name="cctrl">' +
 									'<option value="0">' + _('Default') + '</option>' +
 									'<option value="1">' + _('Custom') + '</option>' +
 								'</select>' +
 							'</div>' +
 						'</div>' +
-						'<div class="cbi-value" id="bat-currow" style="display:none">' +
-							'<label class="cbi-value-title" for="bat_curr_ma">' + _('Charge current') + '</label>' +
-							'<div class="cbi-value-field">' +
+						'<div class="bat-field" id="bat-currow" style="display:none">' +
+							'<span class="lbl">' + _('Charge current') + '</span>' +
+							'<div class="bat-ctl">' +
 								'<input type="range" id="bat_curr_ma" name="curr_ma" min="90" max="1440" step="10" value="1000" />' +
-								'<span id="bat_curr_val" style="margin-left:8px">1000 mA</span>' +
+								'<span class="bat-rangeval" id="bat_curr_val">1000 mA</span>' +
 							'</div>' +
 						'</div>' +
-						'<div class="cbi-page-actions">' +
-							'<button type="submit" class="cbi-button cbi-button-apply">' + _('Apply') + '</button>' +
+						'<div class="bat-actions">' +
+							'<button type="submit" class="bat-btn primary">' + _('Apply') + '</button>' +
 						'</div>' +
 					'</form>' +
 
-					'<p class="bat-note">' + _('Disabling charging only clears the charger enable bit; with the charger offline the PMIC ignores it. The charge limit below re-asserts the bit on its own schedule.') + '</p>' +
-				'</fieldset>' +
+					'<p class="bat-note">' + _('Disabling charging only clears the charger enable bit; with the charger offline the PMIC ignores it. The charge limit below re-asserts the bit on its own schedule.') + '</p>'
+				) +
 
-				'<fieldset class="cbi-section">' +
-					'<legend>' + _('Charge limit') + '</legend>' +
-
+				card(ICON.shield, _('Charge limit'),
 					'<form id="bat-limit-form" method="post" action="">' +
 						'<input type="hidden" name="act" value="apply" />' +
 						row(_('Limit state'), 'bat-lstate') +
 						row(_('Top-off state'), 'bat-tstate') +
 						row(_('Thermal state'), 'bat-thstate') +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_enabled">' + _('Enabled') + '</label>' +
-							'<div class="cbi-value-field">' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Enabled') + '</span>' +
+							'<div class="bat-ctl">' +
 								'<select id="bat_enabled" name="enabled">' +
 									'<option value="1">' + _('Yes') + '</option>' +
 									'<option value="0">' + _('No') + '</option>' +
 								'</select>' +
 							'</div>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_limit">' + _('Stop charging at') + '</label>' +
-							'<div class="cbi-value-field"><input id="bat_limit" type="text" name="limit" value="85" size="4" /> %</div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Stop charging at') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_limit" type="text" name="limit" value="85" size="4" /> %</div>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_resume">' + _('Resume at') + '</label>' +
-							'<div class="cbi-value-field"><input id="bat_resume" type="text" name="resume" value="80" size="4" /> %</div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Resume at') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_resume" type="text" name="resume" value="80" size="4" /> %</div>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_trickle">' + _('Top-off trickle') + '</label>' +
-							'<div class="cbi-value-field"><input id="bat_trickle" type="text" name="trickle" value="20" size="4" /> <span class="hint">' + _('minutes at 90 mA before stopping (0 = off)') + '</span></div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Top-off trickle') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_trickle" type="text" name="trickle" value="20" size="4" /></div>' +
+							'<span class="hint block">' + _('minutes at 90 mA before stopping (0 = off)') + '</span>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_tmin">' + _('Derate below') + '</label>' +
-							'<div class="cbi-value-field"><input id="bat_tmin" type="text" name="temp_derate_min" value="35" size="4" /> <span class="hint">' + _('C, full current below this') + '</span></div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Derate below') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_tmin" type="text" name="temp_derate_min" value="35" size="4" /></div>' +
+							'<span class="hint block">' + _('C, full current below this') + '</span>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_tmax">' + _('Derate above') + '</label>' +
-							'<div class="cbi-value-field"><input id="bat_tmax" type="text" name="temp_derate_max" value="45" size="4" /> <span class="hint">' + _('C, 90 mA floor at/above this') + '</span></div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Derate above') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_tmax" type="text" name="temp_derate_max" value="45" size="4" /></div>' +
+							'<span class="hint block">' + _('C, 90 mA floor at/above this') + '</span>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_tstop">' + _('Stop above') + '</label>' +
-							'<div class="cbi-value-field"><input id="bat_tstop" type="text" name="temp_stop" value="50" size="4" /> <span class="hint">' + _('C, disable charging (0 = off)') + '</span></div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Stop above') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_tstop" type="text" name="temp_stop" value="50" size="4" /></div>' +
+							'<span class="hint block">' + _('C, disable charging (0 = off)') + '</span>' +
 						'</div>' +
-						'<div class="cbi-page-actions">' +
-							'<button type="submit" class="cbi-button cbi-button-apply">' + _('Save & Apply') + '</button>' +
+						'<div class="bat-actions">' +
+							'<button type="submit" class="bat-btn primary">' + _('Save & Apply') + '</button>' +
 						'</div>' +
-					'</form>' +
-				'</fieldset>' +
+					'</form>'
+				) +
 
-				'<fieldset class="cbi-section">' +
-					'<legend>' + _('LED power save') + '</legend>' +
+				card(ICON.bulb, _('LED power save'),
 					'<form id="bat-led-form" method="post" action="">' +
 						'<input type="hidden" name="act" value="led_apply" />' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_led_enabled">' + _('Enable') + '</label>' +
-							'<div class="cbi-value-field">' +
-								'<input type="checkbox" id="bat_led_enabled" name="led_enabled" value="1" />' +
-								'<span class="hint">' + _('unchecked: lamps always show their real state; checked: blank after the timeout on battery, stay lit on external power') + '</span>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Enable') + '</span>' +
+							'<div class="bat-ctl">' +
+								'<span class="bat-switch"><input type="checkbox" id="bat_led_enabled" name="led_enabled" value="1" /></span>' +
 							'</div>' +
+							'<span class="hint block">' + _('unchecked: lamps always show their real state; checked: blank after the timeout on battery, stay lit on external power') + '</span>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_led_time">' + _('Boot light duration') + '</label>' +
-							'<div class="cbi-value-field">' +
-								'<input id="bat_led_time" type="text" name="led_time" value="10" size="4" /> <span class="hint">' + _('seconds the lamps stay lit at boot') + '</span>' +
-							'</div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Boot light duration') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_led_time" type="text" name="led_time" value="10" size="4" /></div>' +
+							'<span class="hint block">' + _('seconds the lamps stay lit at boot') + '</span>' +
 						'</div>' +
-						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_led_waketime">' + _('Wake light duration') + '</label>' +
-							'<div class="cbi-value-field">' +
-								'<input id="bat_led_waketime" type="text" name="led_waketime" value="15" size="4" /> <span class="hint">' + _('seconds the lamps stay lit after the power key') + '</span>' +
-							'</div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Wake light duration') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_led_waketime" type="text" name="led_waketime" value="15" size="4" /></div>' +
+							'<span class="hint block">' + _('seconds the lamps stay lit after the power key') + '</span>' +
 						'</div>' +
-						'<div class="cbi-page-actions">' +
-							'<button type="submit" class="cbi-button cbi-button-apply">' + _('Save & Apply') + '</button>' +
+						'<div class="bat-actions">' +
+							'<button type="submit" class="bat-btn primary">' + _('Save & Apply') + '</button>' +
 						'</div>' +
-					'</form>' +
-				'</fieldset>' +
+					'</form>'
+				) +
 
 			'</div>' +
 
@@ -245,9 +299,26 @@ return view.extend({
 		if (fill)
 			fill.style.width = (d.cappct || 0) + '%';
 
+		var ifill = this.q('bat-ico-fill');
+		if (ifill)
+			ifill.style.width = (d.cappct || 0) + '%';
+
 		var wrap = this.q('bat-barwrap');
 		if (wrap && d.capclass)
 			wrap.className = 'bat-barwrap ' + d.capclass;
+
+		/* charging animation on the hero glyph */
+		var hero = this.q('bat-hero');
+		if (hero) {
+			var chg = (d.ischarging === '1');
+			var cls = 'bat-hero' + (chg ? ' bat-charging' : '');
+			if (hero.className !== cls)
+				hero.className = cls;
+		}
+
+		/* colour the hero glyph fill with the capacity class */
+		if (ifill && d.capclass)
+			ifill.className = 'fill ' + d.capclass;
 
 		var sp = this.q('bat-status-pill');
 		if (sp) {
@@ -271,15 +342,11 @@ return view.extend({
 
 		this.setVal('bat-status', d.status, d.stclass);
 		this.setVal('bat-health', d.health, undefined);
-		this.setText('bat-voltage', d.vnow);
-		this.setVal('bat-temp', d.temp, undefined);
-
-		var tc = this.q('bat-temp-cell');
-		if (tc && d.tempclass)
-			tc.className = 'val ' + d.tempclass;
+		this.setVal('bat-voltage', d.vnow, undefined);
+		this.setVal('bat-temp', d.temp, d.tempclass);
+		this.setVal('bat-curr', d.curr, undefined);
 
 		this.setVal('bat-charger', d.chgtext, d.chgclass);
-		this.setText('bat-curr', d.curr);
 		this.setVal('bat-ce', d.cetext, d.ceclass);
 		this.setText('bat-cvmax', d.cvmax);
 		this.setText('bat-design', d.design);
@@ -320,7 +387,7 @@ return view.extend({
 			ths.className = 'val ' + (d.thstateclass || '');
 		}
 
-		var cc = this.q('bat-cctrl');
+		var cc = this.q('bat_cctrl');
 		if (cc && d.cctrl != null && cc.value !== d.cctrl)
 			cc.value = d.cctrl;
 		var cm = this.q('bat_curr_ma');
@@ -421,7 +488,7 @@ return view.extend({
 
 	bindCurrentForm: function() {
 		var self = this;
-		var cctrl = this.q('bat-cctrl');
+		var cctrl = this.q('bat_cctrl');
 		var currow = this.q('bat-currow');
 		var cslider = this.q('bat_curr_ma');
 		var cval = this.q('bat_curr_val');
@@ -447,7 +514,7 @@ return view.extend({
 					btn.disabled = true;
 				self.post({
 					act: 'curr',
-					cctrl: self.q('bat-cctrl').value,
+					cctrl: self.q('bat_cctrl').value,
 					curr_ma: self.q('bat_curr_ma').value
 				}, function(ok) {
 					if (btn)

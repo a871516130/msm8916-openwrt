@@ -311,6 +311,10 @@ local function collect()
     elseif rawst == "Not charging" and d.online == "1" then d.stclass = "bat-info"
     else d.stclass = "bat-warn" end
 
+    -- Explicit charging flag for the hero battery animation; the UI must not
+    -- infer this from stclass, whose mapping is an implementation detail.
+    d.ischarging = (rawst == "Charging") and "1" or "0"
+
     local limitn = tonumber(d.limit)
     if d.enabled ~= "1" then
         d.lstate = tr("Disabled")
