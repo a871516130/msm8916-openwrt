@@ -90,15 +90,21 @@ local function handle_actions()
         local limit   = http.formvalue("limit")
         local resume  = http.formvalue("resume")
         local enabled = http.formvalue("enabled")
+        local trickle = http.formvalue("trickle")
         local ln = tonumber(limit)
         local rn = tonumber(resume)
+        local tn = tonumber(trickle)
 
         if not ln or not rn or ln < 1 or ln > 100 or rn < 1 or rn > 100 or rn >= ln then
             return "Invalid values, enter numbers between 1 and 100, resume below limit", true
         end
+        if not tn or tn < 0 or tn > 120 then
+            return "Invalid trickle time, enter 0-120 minutes", true
+        end
 
         uci:set("battery", "@charge[0]", "limit", limit)
         uci:set("battery", "@charge[0]", "resume", resume)
+        uci:set("battery", "@charge[0]", "trickle", tostring(math.floor(tn)))
         uci:set("battery", "@charge[0]", "enabled",
                 (enabled == "1") and "1" or "0")
         uci:commit("battery")
@@ -163,6 +169,7 @@ local function collect()
         enabled = uci:get("battery", "@charge[0]", "enabled") or "1",
         limit   = uci:get("battery", "@charge[0]", "limit")  or "85",
         resume  = uci:get("battery", "@charge[0]", "resume") or "80",
+        trickle = uci:get("battery", "@charge[0]", "trickle") or "20",
     }
 
     -- ---- runtime on battery -------------------------------------------------
@@ -271,6 +278,28 @@ local function collect()
     else
         d.lstate = tr("Standby")
         d.lstateclass = "bat-ok"
+    end
+
+    -- ---- top-off (trickle) phase state ------------------------------------
+    -- The monitor records the epoch the 90 mA top-off started in
+    -- /var/run/battery-charge-limit.trickle; the window is trickle minutes.
+    local tstate_remain
+    local tfile = io.open("/var/run/battery-charge-limit.trickle", "r")
+    if tfile then
+        local start = tonumber(tfile:read("*l"))
+        tfile:close()
+        if start then
+            local tk = tonumber(d.trickle) or 20
+            local remain = (start + tk * 60) - os.time()
+            if remain > 0 then tstate_remain = remain end
+        end
+    end
+    if tstate_remain then
+        d.tstate = tr("Trickling") .. " \u00b7 " .. fmt_dur(tstate_remain)
+        d.tstateclass = "bat-warn"
+    else
+        d.tstate = tr("Standby")
+        d.tstateclass = "bat-ok"
     end
 
     d.updated = os.date("%H:%M:%S")

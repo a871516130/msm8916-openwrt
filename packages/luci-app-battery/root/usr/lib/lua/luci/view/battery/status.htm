@@ -351,6 +351,11 @@
 				<span class="val <%=d.lstateclass%>" id="bat-lstate"><%=d.lstate%></span>
 			</div>
 
+			<div class="bat-row">
+				<span class="lbl"><%:Top-off state%></span>
+				<span class="val <%=d.tstateclass%>" id="bat-tstate"><%=d.tstate%></span>
+			</div>
+
 			<div class="cbi-value">
 				<label class="cbi-value-title" for="bat_enabled"><%:Enabled%></label>
 				<div class="cbi-value-field">
@@ -372,6 +377,13 @@
 				<label class="cbi-value-title" for="bat_resume"><%:Resume at%></label>
 				<div class="cbi-value-field">
 					<input id="bat_resume" type="text" name="resume" value="<%=d.resume%>" size="4" /> %
+				</div>
+			</div>
+
+			<div class="cbi-value">
+				<label class="cbi-value-title" for="bat_trickle"><%:Top-off trickle%></label>
+				<div class="cbi-value-field">
+					<input id="bat_trickle" type="text" name="trickle" value="<%=d.trickle%>" size="4" /> <span class="hint"><%:minutes at 90 mA before stopping (0 = off)%></span>
 				</div>
 			</div>
 
@@ -490,6 +502,12 @@
 		if (ls && d.lstate != null) {
 			ls.textContent = d.lstate;
 			ls.className = 'val ' + (d.lstateclass || '');
+		}
+
+		var ts = el('bat-tstate');
+		if (ts && d.tstate != null) {
+			ts.textContent = d.tstate;
+			ts.className = 'val ' + (d.tstateclass || '');
 		}
 
 		var cc = el('bat-cctrl');

@@ -184,3 +184,18 @@ msgstr "请求失败"
 
 msgid "Invalid values, enter numbers between 1 and 100, resume below limit"
 msgstr "数值无效：请输入 1 到 100 之间的整数，且恢复值需小于停止值"
+
+msgid "Top-off state"
+msgstr "涓流状态"
+
+msgid "Top-off trickle"
+msgstr "涓流时间"
+
+msgid "Trickling"
+msgstr "涓流中"
+
+msgid "minutes at 90 mA before stopping (0 = off)"
+msgstr "以 90 mA 涓流的分钟数，之后停充（0 = 关闭）"
+
+msgid "Invalid trickle time, enter 0-120 minutes"
+msgstr "涓流时间无效：请输入 0 到 120 分钟"
