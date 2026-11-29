@@ -15,7 +15,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ufi-voice
 PKG_VERSION:=1.0
-PKG_RELEASE:=26
+PKG_RELEASE:=27
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -52,7 +52,7 @@ define Package/ufi-voice-asterisk
   TITLE:=Asterisk setup for ufi-voice (SIP phones <-> mobile calls)
   DEPENDS:=+ufi-voice +asterisk +asterisk-pjsip +asterisk-res-rtp-asterisk \
 	+asterisk-bridge-simple +asterisk-codec-ulaw +asterisk-codec-alaw \
-	+asterisk-codec-gsm +asterisk-app-voicemail +asterisk-app-ivrdemo \
+	+asterisk-codec-gsm +asterisk-app-voicemail \
 	+asterisk-app-audiosocket +asterisk-res-audiosocket +asterisk-func-shell \
 	+asterisk-res-timing-timerfd
 endef
@@ -119,16 +119,18 @@ define Package/ufi-voice-asterisk/install
 		$(1)/usr/share/asterisk/sounds/zh-cn
 	$(INSTALL_BIN) ./files/91-ufi-voice-asterisk $(1)/etc/uci-defaults/
 	$(INSTALL_BIN) ./files/ufi-voice-asterisk-apply $(1)/usr/sbin/
-	# Chinese (zh-CN) prompt recordings for voicemail and the IVR menu.
-	# They live in the zh-cn language subdirectory, which Asterisk looks in
-	# first when the channel/mailbox language is zh-cn; the English prompts
-	# at the sounds root (owned by asterisk-sounds / asterisk-app-voicemail)
-	# are left untouched, so there is no package file conflict.
+	# Chinese (zh-CN) prompt recordings for voicemail.  They live in the
+	# zh-cn language subdirectory, which Asterisk looks in first when the
+	# channel/mailbox language is zh-cn; the English prompts at the sounds
+	# root (owned by asterisk-sounds / asterisk-app-voicemail) are left
+	# untouched, so there is no package file conflict.
 	#
 	# Only the prompts the Asterisk voicemail application actually reaches
-	# on the core paths are shipped (see app_voicemail.c) plus the IVR
-	# greeting and the beep; the rest of the stock 593-prompt Chinese set
-	# (confbridge/queue/agent/dir/demo ...) is intentionally not installed.
+	# on the core paths are shipped (see app_voicemail.c) plus the beep;
+	# the rest of the stock 593-prompt Chinese set (confbridge/queue/agent/
+	# dir/demo ...) is intentionally not installed.  The IVR menu (*98) was
+	# removed, so its basic-pbx-ivr-main recording is now an unused stock
+	# prompt kept only for completeness.
 	$(INSTALL_DATA) ./files/sounds/*.gsm $(1)/usr/share/asterisk/sounds/zh-cn/
 endef
 
