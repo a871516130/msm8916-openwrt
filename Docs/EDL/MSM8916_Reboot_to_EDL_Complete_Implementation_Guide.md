@@ -250,12 +250,19 @@ static void msm_write_emergency_dload_magic(void)
 
 static int do_msm_poweroff(struct sys_off_data *data)
 {
+	/* Program PS_HOLD for warm reset on every restart.  The register lives
+	 * in the PMIC: a value survives an AP warm reset but not a cold boot, so
+	 * any mode that skips this step would rely on leftover state.  After a
+	 * cold boot a plain "reboot", "reboot recovery" or the reboot at the end
+	 * of a sysupgrade would release PS_HOLD in the default power-down state
+	 * and power the stick off instead of restarting it. */
+	if (msm_pon_configure_warm_reset_fn)
+		msm_pon_configure_warm_reset_fn();
+
 	if (data->cmd && (!strcmp(data->cmd, "edl") || !strcmp(data->cmd, "dload"))) {
 		pr_emerg("MSM8916: EDL warm reset sequence (lk2nd-equivalent)\n");
 		msm_write_emergency_dload_magic();
 		qcom_scm_set_edload_mode();
-		if (msm_pon_configure_warm_reset_fn)
-			msm_pon_configure_warm_reset_fn();
 		qcom_scm_halt_pmic_arbiter();
 	}
 
