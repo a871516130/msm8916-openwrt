@@ -119,6 +119,13 @@ find_charger() {
 
 main() {
 	SAFE_CURRENT=""
+	# Resume debounce: the PM8916 gauge is voltage-based and its capacity
+	# estimate jumps when the charge current steps (its OCV table has no
+	# coulomb counter), so a single noisy sample must never re-arm charging.
+	# Restore the full current only after this many consecutive at/below
+	# resume readings (15 s per pass).
+	RESUME_N=3
+	RESUME_STREAK=0
 	log "starting (config uci battery.@charge[0])"
 
 	while true; do
@@ -285,16 +292,44 @@ main() {
 					note hold "cap ${cap}% >= limit ${LIMIT}%: charging stopped (CHG_EN=0, hold 90 mA)"
 				fi
 			elif [ "$cap" -le "$RESUME" ]; then
-				# Resume normal charging and forget any finished/aborted top-off.
-				rm -f "$TRICKLE_FILE" 2>/dev/null
-				echo "$DERATED" > "$CHARGER/constant_charge_current" 2>/dev/null
-				echo 1 > "$CE" 2>/dev/null
-				note charge "cap ${cap}% <= resume ${RESUME}%: charging enabled at ${DERATED} uA (battery ${btd:-?}C)"
+				# At/below resume.  If a top-off is actually in progress the
+				# capacity reading is likely a gauge artifact: the PM8916 BMS
+				# is voltage-based (no coulomb counter), and stepping the
+				# current down to the 90 mA floor drops the IR term, so the
+				# OCV-derived capacity estimate reads lower than it really is.
+				# The battery is not discharging (charger online, system on
+				# VBUS), so keep the top-off window going instead of restoring
+				# the full current and re-triggering the limit.
+				state=$(cat "$TRICKLE_FILE" 2>/dev/null)
+				case "$state" in
+					*[0-9]*)
+						# Top-off window running: hold it, ignore the reading.
+						trickle_phase
+						;;
+					*)
+						# Not trickling (idle or latched "done"): a genuine drop
+						# to resume, confirmed over RESUME_N passes before the
+						# full current is restored, so one noisy sample cannot
+						# re-arm charging.
+						RESUME_STREAK=$((RESUME_STREAK + 1))
+						if [ "$RESUME_STREAK" -ge "$RESUME_N" ]; then
+							rm -f "$TRICKLE_FILE" 2>/dev/null
+							echo "$DERATED" > "$CHARGER/constant_charge_current" 2>/dev/null
+							echo 1 > "$CE" 2>/dev/null
+							note charge "cap ${cap}% <= resume ${RESUME}% (x${RESUME_STREAK}): charging enabled at ${DERATED} uA (battery ${btd:-?}C)"
+							RESUME_STREAK=0
+						else
+							note hold "cap ${cap}% <= resume ${RESUME}%: waiting ${RESUME_STREAK}/${RESUME_N} passes before resume"
+						fi
+						;;
+				esac
 			else
 				# Between resume and limit.  A top-off that started while the
 				# gauge sat at/above the limit may have dipped below it during
 				# the slow trickle; keep that phase going.  A latched "done"
 				# stays stopped.  Otherwise leave the charger as-is.
+				# A reading back above resume also clears any resume streak.
+				RESUME_STREAK=0
 				if [ "$TRICKLE" -gt 0 ]; then
 					state=$(cat "$TRICKLE_FILE" 2>/dev/null)
 					case "$state" in
