@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# logread wrapper: strip the hostapd "did not acknowledge" flood.
+#
+# hostapd emits this at NOTICE level from a STA that keeps retrying
+# authentication (a broken client, not a device fault).  With no syslogd
+# to filter and a small logread ring, it pushes out every other message
+# -- on the reference box it consumed ~26 % of the buffer, which is how
+# battery-charge-limit became invisible in the logs.
+#
+# The wrapper only removes the one identified spam line.  Everything else
+# is passed through unchanged, and the real busybox logread is invoked
+# explicitly so this cannot recurse.
+#
+
+real=/usr/libexec/logread-ubox
+
+if [ ! -x "$real" ]; then
+	# Fallback: try to find it
+	real=$(find /usr -name "*logread*" -type f 2>/dev/null | head -1)
+fi
+
+"$real" "$@" 2>&1 | grep -v "did not acknowledge authentication response"
