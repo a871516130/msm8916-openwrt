@@ -40,37 +40,51 @@ note() {
 # has already applied its own current, so the file is re-created from sysfs.
 SAFE_FILE=/var/run/battery-charge-limit.current
 
-# Epoch at which the current top-off (trickle) phase began.  Absent = not
-# trickling.  Kept in /var/run so a monitor restart does not restart the
-# timer, but naturally resets on a real boot.
+# Top-off (trickle) state, kept in /var/run so a monitor restart does not
+# restart the timer, but naturally reset on a real boot.  The content is a
+# three-state latch:
+#   absent        - not trickling, no top-off pending
+#   <epoch>       - trickling, started at that unix time (decimal digits)
+#   done          - a top-off finished and is latched until the capacity
+#                   falls to resume (so it is not immediately re-armed)
 TRICKLE_FILE=/var/run/battery-charge-limit.trickle
 
 # Run one pass of the top-off phase: charge at the 90 mA floor (PSTG enabled)
-# until the configured window elapses, then stop.  Returns 0 while still
-# trickling, 1 once the window elapsed and charging was stopped.
+# until the configured window elapses, then stop and latch "done".  Returns
+# 0 while still trickling, 1 once the window elapsed and charging stopped.
 #
 # Reads cap / CE / CHARGER / TRICKLE / TRICKLE_FILE from the caller's scope
 # (POSIX shell dynamic scoping).
 trickle_phase() {
+	local state start elapsed
+	state=$(cat "$TRICKLE_FILE" 2>/dev/null)
+
+	case "$state" in
+		done)
+			# A completed top-off is latched; do not re-arm it.  Just make
+			# sure the charger is stopped (the resume branch clears the latch).
+			echo 0 > "$CE" 2>/dev/null
+			return 1
+			;;
+		''|*[!0-9]*)
+			# Not trickling yet: start the window now.
+			date +%s > "$TRICKLE_FILE" 2>/dev/null
+			echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+			echo 1 > "$CE" 2>/dev/null
+			note trickle_start "cap ${cap}% >= limit: top-off ${TRICKLE} min at 90 mA (PSTG)"
+			return 0
+			;;
+	esac
+
+	# Trickling: keep the 90 mA floor and check the window.
 	echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
 	echo 1 > "$CE" 2>/dev/null
 
-	local start elapsed
-	start=$(cat "$TRICKLE_FILE" 2>/dev/null)
-	case "$start" in
-		''|*[!0-9]*) start="" ;;
-	esac
-
-	if [ -z "$start" ]; then
-		date +%s > "$TRICKLE_FILE" 2>/dev/null
-		note trickle_start "cap ${cap}% >= limit: top-off ${TRICKLE} min at 90 mA (PSTG)"
-		return 0
-	fi
-
+	start=$state
 	elapsed=$(( $(date +%s) - start ))
 	if [ "$elapsed" -ge "$((TRICKLE * 60))" ]; then
 		echo 0 > "$CE" 2>/dev/null
-		rm -f "$TRICKLE_FILE" 2>/dev/null
+		echo done > "$TRICKLE_FILE" 2>/dev/null
 		note trickle_done "top-off ${TRICKLE} min elapsed (${elapsed}s): charging stopped"
 		return 1
 	fi
@@ -184,9 +198,18 @@ main() {
 		if [ "$onl" = "1" ]; then
 			if [ "$cap" -ge "$LIMIT" ]; then
 				if [ "$TRICKLE" -gt 0 ]; then
-					# Top-off phase: keep charging at the 90 mA floor (PSTG
-					# pre-trickle path) for the configured window, then stop.
-					trickle_phase
+					# Top-off phase: hold at the 90 mA floor (PSTG pre-trickle
+					# path) for the configured window, then stop.  Once a
+					# top-off finishes it latches "done", so it is not
+					# re-armed while the gauge still sits at/above the limit.
+					state=$(cat "$TRICKLE_FILE" 2>/dev/null)
+					if [ "$state" = "done" ]; then
+						echo 0 > "$CE" 2>/dev/null
+						echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+						note hold "cap ${cap}% >= limit ${LIMIT}%: top-off done, held at 90 mA (CHG_EN=0)"
+					else
+						trickle_phase
+					fi
 				else
 					# Trickle disabled: stop immediately at the limit.
 					echo 0 > "$CE" 2>/dev/null
@@ -203,10 +226,18 @@ main() {
 			else
 				# Between resume and limit.  A top-off that started while the
 				# gauge sat at/above the limit may have dipped below it during
-				# the slow trickle; keep that phase going.  Otherwise leave the
-				# charger as-is (stays stopped after a completed top-off).
-				if [ "$TRICKLE" -gt 0 ] && [ -f "$TRICKLE_FILE" ]; then
-					trickle_phase
+				# the slow trickle; keep that phase going.  A latched "done"
+				# stays stopped.  Otherwise leave the charger as-is.
+				if [ "$TRICKLE" -gt 0 ]; then
+					state=$(cat "$TRICKLE_FILE" 2>/dev/null)
+					case "$state" in
+						''|*[!0-9]*)
+							note idle "cap ${cap}% between resume ${RESUME}% and limit ${LIMIT}%: charger left as-is"
+							;;
+						*)
+							trickle_phase
+							;;
+					esac
 				else
 					note idle "cap ${cap}% between resume ${RESUME}% and limit ${LIMIT}%: charger left as-is"
 				fi
