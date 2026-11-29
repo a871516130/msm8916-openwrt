@@ -1,0 +1,7 @@
+config plan
+	option enabled '0'
+	option limit_mb '0'
+	option soft_pct '90'
+	option hard_pct '100'
+	option cycle_day '1'
+	option iface ''

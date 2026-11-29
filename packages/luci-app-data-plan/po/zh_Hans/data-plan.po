@@ -1,0 +1,84 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_Hans\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Cellular Data Plan"
+msgstr "蜂窝数据套餐"
+
+msgid "Used"
+msgstr "已用"
+
+msgid "Within plan"
+msgstr "套餐内"
+
+msgid "Near limit"
+msgstr "接近上限"
+
+msgid "Data dropped (limit reached)"
+msgstr "已达上限，数据已断流"
+
+msgid "Cycle since"
+msgstr "本周期起于"
+
+msgid "Plan settings"
+msgstr "套餐设置"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "monitor cellular usage and drop the data when the plan is exhausted"
+msgstr "监控蜂窝用量，套餐用尽时断流"
+
+msgid "Plan size"
+msgstr "套餐额度"
+
+msgid "0 = monitor only, no limit"
+msgstr "0 = 仅监控，不设限"
+
+msgid "Warn at"
+msgstr "警告阈值"
+
+msgid "Drop data at"
+msgstr "断流阈值"
+
+msgid "Cycle resets on day"
+msgstr "每月重置日"
+
+msgid "of each month, 1-31"
+msgstr "每月几号（1-31）"
+
+msgid "Interface"
+msgstr "网络接口"
+
+msgid "empty = auto (usb0 + wwan*)"
+msgstr "留空 = 自动（netifd 的 modem 数据接口，MF32 为 wwan0）"
+
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+msgid "Reset usage"
+msgstr "重置用量"
+
+msgid "Settings saved"
+msgstr "设置已保存"
+
+msgid "Usage reset"
+msgstr "用量已重置"
+
+msgid "Invalid plan size (MiB), enter 0 or a positive number"
+msgstr "套餐额度无效，请输入 0 或正数（MiB）"
+
+msgid "Invalid thresholds: 1 <= soft_pct < hard_pct <= 100"
+msgstr "阈值无效：需满足 1 ≤ 警告阈值 < 断流阈值 ≤ 100"
+
+msgid "Invalid cycle day, enter 1-31"
+msgstr "每月重置日无效，请输入 1-31"
+
+msgid "Invalid interface name"
+msgstr "接口名无效"
+
+msgid "Request failed"
+msgstr "请求失败"

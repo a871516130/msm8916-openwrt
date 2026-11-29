@@ -1,0 +1,287 @@
+#!/bin/sh
+#
+# data-plan-monitor: track cellular data usage against a monthly plan and
+# hard-limit (drop) the cellular data when the plan is exhausted, so the
+# device cannot run up overage charges.
+#
+# The usage is measured locally from the cellular interface byte counters
+# (/sys/class/net/<iface>/statistics/{rx,tx}_bytes) -- the only reliable
+# source, since the modem exposes no operator-side usage API.  The counters
+# are accumulated across reboots via a persistent baseline, and reset on a
+# monthly cycle day.
+#
+# Config: /etc/config/data-plan, section plan
+#   enabled   0/1  (1 = monitor + hard-limit active)
+#   limit_mb  plan size in MB (0 = monitor only, no limit)
+#   soft_pct  warning threshold in % of the plan (default 90)
+#   hard_pct  hard-limit threshold in % (default 100; drop the data)
+#   cycle_day day of month the usage resets (1-31, default 1)
+#   iface     cellular interface override (empty = netifd's modem data
+#             interface, network.modem.ifname; wwan0 on the MF32)
+#
+# State: /etc/data-plan.state  "used_total snapshot last_cycle limited"
+#   used_total  bytes already counted before snapshot
+#   snapshot    interface counter sum at the last save
+#   last_cycle  YYYY-MM-DD of the last cycle reset
+#   limited     1 while the hard limit is in force (until the cycle reset)
+#
+# Commands: daemon | status | reset | apply-limit | clear-limit
+
+NET=${NET:-/sys/class/net}
+STATE=${STATE:-/etc/data-plan.state}
+POLL=60
+KEEP_MIN=1048576          # persist the baseline when usage moved >=1 MiB
+
+cfg() {
+	uci -q get "data-plan.@plan[0].$1"
+}
+
+log() {
+	logger -t data-plan "$@"
+}
+
+# ---- data source -----------------------------------------------------------
+
+# The cellular data interface.  Preference: the user override (data-plan
+# iface), then netifd's modem data interface (network.modem.ifname, which is
+# wwan0 on the MF32 -- the ModemManager "net" port), then the ModemManager
+# net port fallback.
+#
+# On this board the modem is a qcom-soc/rpmsg device: wwan0 is the data port,
+# wwan1..7 are extra bam-dmux control channels (never carry IP data) and usb0
+# is the configfs USB-gadget tethering interface (a host surfing through the
+# device, not cellular).  So we must count only the modem data interface --
+# never usb0 or the wwan control channels.
+data_iface() {
+	local c
+	c=$(cfg iface)
+	[ -n "$c" ] && { echo "$c"; return; }
+	c=$(uci -q get network.modem.ifname)
+	[ -n "$c" ] && { echo "$c"; return; }
+	echo wwan0
+}
+
+candidates() {
+	data_iface
+}
+
+iface_sum() {
+	local sum=0 i rx tx
+	for i in $(candidates); do
+		[ -r "$NET/$i/statistics/rx_bytes" ] || continue
+		rx=$(cat "$NET/$i/statistics/rx_bytes" 2>/dev/null)
+		tx=$(cat "$NET/$i/statistics/tx_bytes" 2>/dev/null)
+		sum=$((sum + ${rx:-0} + ${tx:-0}))
+	done
+	echo "$sum"
+}
+
+# ---- hard limit (nft) ------------------------------------------------------
+
+limit_rules() {
+	local if
+	nft list table inet data_plan >/dev/null 2>&1 || {
+		nft add table inet data_plan
+		nft 'add chain inet data_plan input  { type filter hook input  priority 0 ; }'
+		nft 'add chain inet data_plan output { type filter hook output priority 0 ; }'
+		nft 'add chain inet data_plan forward { type filter hook forward priority 0 ; }'
+	}
+	# Drop both directions on the cellular data interface only: outbound so
+	# we stop spending, inbound so replies do not keep the link busy.  QMI/AT
+	# control traffic is not IP and is untouched, as are wwan1..7 (control
+	# channels) and usb0 (USB tethering).
+	if=$(data_iface)
+	nft add rule inet data_plan input  iifname  "$if" drop
+	nft add rule inet data_plan output oifname  "$if" drop
+	nft add rule inet data_plan forward iifname  "$if" drop
+	nft add rule inet data_plan forward oifname  "$if" drop
+}
+
+clear_limit() {
+	nft delete table inet data_plan 2>/dev/null
+}
+
+# ---- cycle ----------------------------------------------------------------
+
+# Leading zeros would make busybox ash read the value as octal (and it has no
+# 10# base prefix), so strip them for safe decimal arithmetic.
+dec() {
+	local v=$1
+	v=${v#0}
+	[ -z "$v" ] && v=0
+	echo "$v"
+}
+
+# First day of the current billing cycle as YYYY-MM-DD, clamped to the last
+# day of the month when cycle_day exceeds the month length.
+this_cycle_start() {
+	local y m d dd cy days
+	cycle_day=$(cfg cycle_day)
+	case "$cycle_day" in ''|*[!0-9]*) cycle_day=1 ;; esac
+	[ "$cycle_day" -lt 1 ] && cycle_day=1
+	[ "$cycle_day" -gt 31 ] && cycle_day=31
+
+	y=$(date +%Y); m=$(date +%m); d=$(date +%d)
+	dd=$(dec "$d")
+	if [ "$dd" -ge "$cycle_day" ]; then
+		days=$(date -d "$y-$m-01 +1 month -1 day" +%d)
+	else
+		local lm ly
+		lm=$(date -d "$y-$m-01 -1 day" +%Y-%m)
+		ly=${lm%%-*}; lm=${lm##*-}
+		days=$(date -d "$ly-$lm-01 +1 month -1 day" +%d)
+		y=$ly; m=$lm
+	fi
+	cy=$cycle_day
+	[ "$cy" -gt "$(dec "$days")" ] && cy=$days
+	echo "$y-$m-$(printf '%02d' "$cy")"
+}
+
+# ---- state ----------------------------------------------------------------
+
+load_state() {
+	local line
+	line=$(cat "$STATE" 2>/dev/null)
+	IFS=' ' read -r used_total snapshot last_cycle limited <<-EOF
+		$line
+	EOF
+	case "$used_total" in ''|*[!0-9]*) used_total=0 ;; esac
+	case "$snapshot" in ''|*[!0-9]*) snapshot=0 ;; esac
+	[ -n "$last_cycle" ] || last_cycle=
+	[ "$limited" = "1" ] || limited=0
+}
+
+save_state() {
+	mkdir -p /etc
+	printf '%s %s %s %s\n' "$used_total" "$snapshot" "$last_cycle" "$limited" > "$STATE"
+}
+
+# ---- monitor --------------------------------------------------------------
+
+# One monitoring pass: re-read the counters, apply the cycle reset, evaluate
+# the plan thresholds and persist the baseline.  Kept separate from the loop
+# so it can be driven step-by-step by tests and by the "step" command.
+step() {
+	local sum now_used cs diff limit_mb soft_pct hard_pct
+	local soft_bytes hard_bytes last_save_used last_save_limited
+
+	load_state
+	last_save_used=$used_total
+	last_save_limited=$limited
+
+	sum=$(iface_sum)
+
+	# Interface counters reset on reboot / ifdown: treat as a fresh
+	# snapshot instead of subtracting a bogus negative delta.
+	[ "$sum" -lt "$snapshot" ] && snapshot=$sum
+
+	# Monthly cycle reset: zero the usage and lift the hard limit.  Always
+	# persist it, otherwise an empty last_cycle would re-trigger every pass.
+	cs=$(this_cycle_start)
+	if [ -z "$last_cycle" ] || [ "$cs" \> "$last_cycle" ]; then
+		used_total=0
+		snapshot=$sum
+		last_cycle=$cs
+		if [ "$limited" = "1" ]; then
+			limited=0
+			clear_limit
+			log "cycle reset $cs: limit lifted, usage zeroed"
+		fi
+		save_state
+	fi
+
+	now_used=$((used_total + sum - snapshot))
+
+	limit_mb=$(cfg limit_mb)
+	case "$limit_mb" in ''|*[!0-9]*) limit_mb=0 ;; esac
+	if [ "$limit_mb" -gt 0 ] && [ "$(cfg enabled)" = "1" ]; then
+		soft_pct=$(cfg soft_pct); case "$soft_pct" in ''|*[!0-9]*) soft_pct=90 ;; esac
+		hard_pct=$(cfg hard_pct); case "$hard_pct" in ''|*[!0-9]*) hard_pct=100 ;; esac
+		[ "$soft_pct" -ge "$hard_pct" ] && soft_pct=$((hard_pct - 1))
+		[ "$soft_pct" -lt 1 ] && soft_pct=1
+		hard_bytes=$((limit_mb * 1024 * 1024 * hard_pct / 100))
+		soft_bytes=$((limit_mb * 1024 * 1024 * soft_pct / 100))
+
+		if [ "$limited" = "0" ] && [ "$now_used" -ge "$hard_bytes" ]; then
+			limited=1
+			limit_rules
+			log "plan exhausted (used $((now_used / 1048576)) MiB >= $hard_pct% of $limit_mb MiB): data dropped"
+		fi
+	fi
+
+	# Persist the baseline when it moved enough (spares flash writes).
+	diff=$((now_used - last_save_used))
+	[ "$diff" -lt 0 ] && diff=$((-diff))
+	if [ "$diff" -ge "$KEEP_MIN" ] || [ "$limited" != "$last_save_limited" ]; then
+		used_total=$now_used
+		snapshot=$sum
+		save_state
+		last_save_used=$now_used
+		last_save_limited=$limited
+	fi
+}
+
+monitor() {
+	while :; do
+		step
+		sleep "$POLL"
+	done
+}
+
+# ---- status / reset -------------------------------------------------------
+
+status() {
+	local sum now_used cs limit_mb
+	load_state
+	sum=$(iface_sum)
+	[ "$sum" -lt "$snapshot" ] && snapshot=$sum
+	now_used=$((used_total + sum - snapshot))
+	cs=$(this_cycle_start)
+	limit_mb=$(cfg limit_mb)
+	case "$limit_mb" in ''|*[!0-9]*) limit_mb=0 ;; esac
+	echo "used_bytes=$now_used"
+	echo "limit_mb=$limit_mb"
+	echo "soft_pct=$(cfg soft_pct)"
+	echo "hard_pct=$(cfg hard_pct)"
+	echo "cycle_start=$cs"
+	echo "limited=$limited"
+	echo "enabled=$(cfg enabled)"
+}
+
+reset() {
+	load_state
+	used_total=0
+	snapshot=$(iface_sum)
+	last_cycle=$(this_cycle_start)
+	if [ "$limited" = "1" ]; then
+		limited=0
+		clear_limit
+	fi
+	save_state
+	log "manual reset: usage zeroed, limit lifted"
+}
+
+case "$1" in
+	daemon)
+		monitor
+		;;
+	step)
+		step
+		;;
+	status)
+		status
+		;;
+	reset)
+		reset
+		;;
+	apply-limit)
+		limit_rules
+		;;
+	clear-limit)
+		clear_limit
+		;;
+	*)
+		echo "usage: $0 {daemon|step|status|reset|apply-limit|clear-limit}" >&2
+		exit 1
+		;;
+esac
