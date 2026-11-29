@@ -10,3 +10,4 @@ config charge
 config led_power_save
 	option enabled '0'
 	option time '10'
+	option wake_time '15'

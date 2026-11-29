@@ -239,14 +239,23 @@ msgstr "启用"
 msgid "unchecked: lamps always show their real state; checked: blank after the timeout on battery, stay lit on external power"
 msgstr "不勾选：灯常亮显示真实状态；勾选：电池供电时超时后熄灭，外接电源保持常亮"
 
-msgid "Light duration"
-msgstr "点亮时长"
+msgid "Boot light duration"
+msgstr "开机点亮时长"
 
-msgid "seconds the lamps stay lit after boot / power key"
-msgstr "开机或按下电源键后灯点亮的秒数"
+msgid "seconds the lamps stay lit at boot"
+msgstr "开机后灯点亮的秒数"
+
+msgid "Wake light duration"
+msgstr "按键唤醒点亮时长"
+
+msgid "seconds the lamps stay lit after the power key"
+msgstr "按下电源键后灯点亮的秒数"
 
 msgid "LED settings saved"
 msgstr "LED 设置已保存"
 
 msgid "Invalid LED time, enter 1-3600 seconds"
 msgstr "LED 时长无效，请输入 1-3600 秒"
+
+msgid "Invalid LED wake time, enter 1-3600 seconds"
+msgstr "LED 唤醒时长无效，请输入 1-3600 秒"

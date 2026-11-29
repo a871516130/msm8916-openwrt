@@ -6,11 +6,13 @@
 # While lit, the lamps show their real state (WAN/WiFi status, charge level)
 # because the per-function monitors are left running.  The daemon only owns
 # the blanking: on battery it stops the monitors, blanks every lamp, and waits
-# for the power key or external power to light them again.
+# for the power key or external power to light them again (straight back to
+# the real state, with no all-on flash).
 #
 # Config: /etc/config/battery, section led_power_save
-#   enabled  0/1  (1 = power-save active)
-#   time     seconds the lamps stay lit (default 10)
+#   enabled   0/1  (1 = power-save active)
+#   time      seconds the lamps stay lit at boot (default 10)
+#   wake_time seconds the lamps stay lit after a power-key wake (default: time)
 
 . /usr/share/msm89xx/leds.sh
 
@@ -83,36 +85,57 @@ start_monitors() {
 	done
 }
 
+# One lit phase: the per-function monitors are running and drive the lamps
+# with their real state (WAN/WiFi/charge).  Runs for <dur> seconds on
+# battery; a power-key wake re-arms the timer (so the user can read the
+# lamps), and on external power the lamps simply stay lit (常亮) without
+# draining the timer.  Returns only once the timer ran out on battery.
+lit_phase() {
+	local dur="$1" remain
+	remain=$dur
+	while [ "$remain" -gt 0 ]; do
+		sleep 1
+		# A wake during the lit phase re-arms the timer instead of flashing
+		# the lamps off and on again.
+		if [ -f "$WAKE_FILE" ]; then
+			rm -f "$WAKE_FILE"
+			remain=$dur
+			continue
+		fi
+		# On external power there is no battery drain: keep the lamps lit
+		# (常亮) showing their real state, and do not count the time.
+		if vbus; then
+			continue
+		fi
+		remain=$((remain - 1))
+	done
+}
+
 daemon() {
-	local t
+	local t wt
 	t=$(cfg time)
 	case "$t" in ''|*[!0-9]*) t=10 ;; esac
 	[ "$t" -lt 1 ] && t=1
+	# Wake time is independent from the boot time; default to it.
+	wt=$(cfg wake_time)
+	case "$wt" in ''|*[!0-9]*) wt=$t ;; esac
+	[ "$wt" -lt 1 ] && wt=1
 
 	rm -f "$WAKE_FILE"
 
 	# On start the per-function monitors are already up (procd starts them
-	# before us), so the lamps show their real state.  We only own the
-	# blanking, and only kick in on battery after the timeout.
+	# before us) and drive the lamps with their real state.  Make sure they
+	# are running (a no-op when they are), so the lit phase shows the real
+	# state rather than a blanket all-on.
+	start_monitors
+
 	while :; do
-		sleep "$t"
+		# Boot lit phase: <time> seconds of real state.
+		lit_phase "$t"
 
-		# A wake that arrived during the lit phase extends it instead of
-		# blanking the lamps off and on again.
-		if [ -f "$WAKE_FILE" ]; then
-			rm -f "$WAKE_FILE"
-			continue
-		fi
-
-		# On external power there is no battery drain: let the monitors keep
-		# the lamps lit (常亮) with their real state.
-		if vbus; then
-			continue
-		fi
-
-		# On battery: blank.  Stop the monitors so they cannot fight the
-		# blank, then hold the lamps off until the power key wakes us or
-		# external power returns.
+		# On battery and timed out: blank.  Stop the monitors so they cannot
+		# fight the blank, then hold the lamps off until the power key wakes
+		# us or external power returns.
 		stop_monitors
 		set_all off
 		while [ ! -f "$WAKE_FILE" ] && ! vbus; do
@@ -120,11 +143,12 @@ daemon() {
 		done
 		rm -f "$WAKE_FILE"
 
-		# Light immediately for feedback, then hand the lamps back to the
-		# monitors so they show the real state again (they refresh within a
-		# couple of poll cycles).
-		set_all on
+		# Wake or external power: hand the lamps straight back to the
+		# monitors so they show the real state immediately (no all-on flash;
+		# the monitors re-drive within a poll cycle).  Then a wake lit phase
+		# of <wake_time> seconds.
 		start_monitors
+		lit_phase "$wt"
 	done
 }
 

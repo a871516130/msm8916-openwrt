@@ -151,17 +151,23 @@ local function handle_actions()
     elseif act == "led_apply" then
         local len = http.formvalue("led_enabled")
         local lt = tonumber(http.formvalue("led_time"))
+        local lwt = tonumber(http.formvalue("led_waketime"))
         if not lt or lt < 1 or lt > 3600 then
             return "Invalid LED time, enter 1-3600 seconds", true
         end
+        if not lwt or lwt < 1 or lwt > 3600 then
+            return "Invalid LED wake time, enter 1-3600 seconds", true
+        end
         if not uci:get("battery", "@led_power_save[0]") then
             uci:section("battery", "led_power_save", nil,
-                        { enabled = "0", time = "10" })
+                        { enabled = "0", time = "10", wake_time = "15" })
         end
         uci:set("battery", "@led_power_save[0]", "enabled",
                 (len == "1") and "1" or "0")
         uci:set("battery", "@led_power_save[0]", "time",
                 tostring(math.floor(lt)))
+        uci:set("battery", "@led_power_save[0]", "wake_time",
+                tostring(math.floor(lwt)))
         uci:commit("battery")
         sys.call("/etc/init.d/led-power-save restart >/dev/null 2>&1")
         return "LED settings saved"
@@ -206,6 +212,7 @@ local function collect()
         tstop   = uci:get("battery", "@charge[0]", "temp_stop") or "50",
         led_enabled = uci:get("battery", "@led_power_save[0]", "enabled") or "0",
         led_time    = uci:get("battery", "@led_power_save[0]", "time") or "10",
+        led_waketime = uci:get("battery", "@led_power_save[0]", "wake_time") or "15",
     }
 
     -- ---- runtime on battery -------------------------------------------------

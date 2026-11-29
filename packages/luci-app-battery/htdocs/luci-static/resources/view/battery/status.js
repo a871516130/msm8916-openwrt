@@ -215,9 +215,15 @@ return view.extend({
 							'</div>' +
 						'</div>' +
 						'<div class="cbi-value">' +
-							'<label class="cbi-value-title" for="bat_led_time">' + _('Light duration') + '</label>' +
+							'<label class="cbi-value-title" for="bat_led_time">' + _('Boot light duration') + '</label>' +
 							'<div class="cbi-value-field">' +
-								'<input id="bat_led_time" type="text" name="led_time" value="10" size="4" /> <span class="hint">' + _('seconds the lamps stay lit after boot / power key') + '</span>' +
+								'<input id="bat_led_time" type="text" name="led_time" value="10" size="4" /> <span class="hint">' + _('seconds the lamps stay lit at boot') + '</span>' +
+							'</div>' +
+						'</div>' +
+						'<div class="cbi-value">' +
+							'<label class="cbi-value-title" for="bat_led_waketime">' + _('Wake light duration') + '</label>' +
+							'<div class="cbi-value-field">' +
+								'<input id="bat_led_waketime" type="text" name="led_waketime" value="15" size="4" /> <span class="hint">' + _('seconds the lamps stay lit after the power key') + '</span>' +
 							'</div>' +
 						'</div>' +
 						'<div class="cbi-page-actions">' +
@@ -348,6 +354,9 @@ return view.extend({
 		var lt = this.q('bat_led_time');
 		if (lt && d.led_time != null && document.activeElement !== lt)
 			lt.value = d.led_time;
+		var lw = this.q('bat_led_waketime');
+		if (lw && d.led_waketime != null && document.activeElement !== lw)
+			lw.value = d.led_waketime;
 
 		var bOn = this.q('bat-btn-on');
 		if (bOn && d.ce != null)
@@ -502,6 +511,11 @@ return view.extend({
 				self.toast(_('Invalid LED time, enter 1-3600 seconds'), false);
 				return;
 			}
+			var lwt = parseInt(self.q('bat_led_waketime').value, 10);
+			if (!(lwt >= 1 && lwt <= 3600)) {
+				self.toast(_('Invalid LED wake time, enter 1-3600 seconds'), false);
+				return;
+			}
 
 			var btn = lform.querySelector('button[type="submit"]');
 			if (btn)
@@ -510,7 +524,8 @@ return view.extend({
 			self.post({
 				act: 'led_apply',
 				led_enabled: self.q('bat_led_enabled').checked ? '1' : '0',
-				led_time: lt
+				led_time: lt,
+				led_waketime: lwt
 			}, function(ok) {
 				if (btn)
 					btn.disabled = false;
