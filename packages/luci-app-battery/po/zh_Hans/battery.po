@@ -229,3 +229,24 @@ msgstr "°C，停充（0 = 关闭）"
 
 msgid "Invalid thermal limits: 0 <= temp_derate_min < temp_derate_max <= temp_stop"
 msgstr "热参数无效：需满足 0 ≤ 降额下限 < 降额上限 ≤ 停充上限"
+
+msgid "LED power save"
+msgstr "LED 省电模式"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "blank the lamps after the timeout on battery; they stay lit while on external power"
+msgstr "电池供电时，灯在超时后熄灭；外接电源时保持常亮"
+
+msgid "Light duration"
+msgstr "点亮时长"
+
+msgid "seconds the lamps stay lit after boot / power key"
+msgstr "开机或按下电源键后灯点亮的秒数"
+
+msgid "LED settings saved"
+msgstr "LED 设置已保存"
+
+msgid "Invalid LED time, enter 1-3600 seconds"
+msgstr "LED 时长无效，请输入 1-3600 秒"

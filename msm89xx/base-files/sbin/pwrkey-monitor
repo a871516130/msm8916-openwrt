@@ -56,6 +56,9 @@ while true; do
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
                 press_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
                 log "press detected"
+                # Wake the LED power-save lamps on the power key (non-blocking,
+                # and a no-op when the feature is disabled or not installed).
+                [ -x /usr/sbin/led-power-save ] && /usr/sbin/led-power-save wake 2>/dev/null
                 ;;
             *"01 00 74 00 00 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 00 00 00 00//')

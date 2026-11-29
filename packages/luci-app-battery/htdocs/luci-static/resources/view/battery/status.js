@@ -40,6 +40,7 @@ return view.extend({
 		this.bindChargeButtons();
 		this.bindCurrentForm();
 		this.bindLimitForm();
+		this.bindLedForm();
 
 		var self = this;
 		setTimeout(function() { self.refresh(); }, 0);
@@ -202,6 +203,29 @@ return view.extend({
 					'</form>' +
 				'</fieldset>' +
 
+				'<fieldset class="cbi-section">' +
+					'<legend>' + _('LED power save') + '</legend>' +
+					'<form id="bat-led-form" method="post" action="">' +
+						'<input type="hidden" name="act" value="led_apply" />' +
+						'<div class="cbi-value">' +
+							'<label class="cbi-value-title" for="bat_led_enabled">' + _('Enable') + '</label>' +
+							'<div class="cbi-value-field">' +
+								'<input type="checkbox" id="bat_led_enabled" name="led_enabled" value="1" />' +
+								'<span class="hint">' + _('blank the lamps after the timeout on battery; they stay lit while on external power') + '</span>' +
+							'</div>' +
+						'</div>' +
+						'<div class="cbi-value">' +
+							'<label class="cbi-value-title" for="bat_led_time">' + _('Light duration') + '</label>' +
+							'<div class="cbi-value-field">' +
+								'<input id="bat_led_time" type="text" name="led_time" value="10" size="4" /> <span class="hint">' + _('seconds the lamps stay lit after boot / power key') + '</span>' +
+							'</div>' +
+						'</div>' +
+						'<div class="cbi-page-actions">' +
+							'<button type="submit" class="cbi-button cbi-button-apply">' + _('Save & Apply') + '</button>' +
+						'</div>' +
+					'</form>' +
+				'</fieldset>' +
+
 			'</div>' +
 
 			'<div id="bat-toast" class="bat-toast" role="status"></div>' +
@@ -317,6 +341,13 @@ return view.extend({
 			if (rs && d.resume != null && document.activeElement !== rs)
 				rs.value = d.resume;
 		}
+
+		var le = this.q('bat_led_enabled');
+		if (le && d.led_enabled != null)
+			le.checked = (d.led_enabled === '1');
+		var lt = this.q('bat_led_time');
+		if (lt && d.led_time != null && document.activeElement !== lt)
+			lt.value = d.led_time;
 
 		var bOn = this.q('bat-btn-on');
 		if (bOn && d.ce != null)
@@ -448,6 +479,38 @@ return view.extend({
 				temp_derate_min: self.q('bat_tmin').value,
 				temp_derate_max: self.q('bat_tmax').value,
 				temp_stop: self.q('bat_tstop').value
+			}, function(ok) {
+				if (btn)
+					btn.disabled = false;
+				if (!ok)
+					self.toast(_('Request failed'), false);
+			});
+		});
+	},
+
+	bindLedForm: function() {
+		var self = this;
+		var lform = this.q('bat-led-form');
+		if (!lform)
+			return;
+
+		lform.addEventListener('submit', function(ev) {
+			ev.preventDefault();
+
+			var lt = parseInt(self.q('bat_led_time').value, 10);
+			if (!(lt >= 1 && lt <= 3600)) {
+				self.toast(_('Invalid LED time, enter 1-3600 seconds'), false);
+				return;
+			}
+
+			var btn = lform.querySelector('button[type="submit"]');
+			if (btn)
+				btn.disabled = true;
+
+			self.post({
+				act: 'led_apply',
+				led_enabled: self.q('bat_led_enabled').checked ? '1' : '0',
+				led_time: lt
 			}, function(ok) {
 				if (btn)
 					btn.disabled = false;

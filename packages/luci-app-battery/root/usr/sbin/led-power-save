@@ -1,0 +1,120 @@
+#!/bin/sh
+#
+# LED power-save: blank the indicator lamps after a timeout and wake them on
+# the power key, but only while running on battery.
+#
+# The device carries a handful of lamps (red:power, the WAN/WiFi status lamps
+# and the bat_1..bat_4 charge lamps) that are driven continuously by the
+# per-function monitors.  On battery that is a constant drain.  When enabled,
+# this daemon takes the whole lamp set over:
+#   * stops the LED monitors so they cannot fight the blank,
+#   * lights every lamp on boot, blanks them after <time> seconds on battery,
+#   * keeps them lit (常亮) while on external power (VBUS), where there is no
+#     battery to drain,
+#   * re-lights them for <time> seconds whenever the power key is pressed
+#     (pwrkey-monitor signals us through 'led-power-save wake').
+#
+# Config: /etc/config/battery, section led_power_save
+#   enabled  0/1  (1 = power-save active)
+#   time     seconds the lamps stay lit (default 10)
+
+. /usr/share/msm89xx/leds.sh
+
+WAKE_FILE=/var/run/led-power-save.wake
+
+cfg() {
+	uci -q get "battery.@led_power_save[0].$1"
+}
+
+# True on external power (VBUS/USB): any power-supply class online=1.
+# On external power there is no battery drain to worry about, so the lamps are
+# allowed to stay lit (常亮); the power-save blanking only applies on battery.
+vbus() {
+	local p
+	for p in "$POWER_SUPPLY_DIR"/*; do
+		[ -r "$p/online" ] || continue
+		[ "$(cat "$p/online" 2>/dev/null)" = "1" ] && return 0
+	done
+	return 1
+}
+
+# The lamp set: every /sys/class/leds lamp that is not a storage activity LED
+# (mmc*) or a GPIO switch (esim/sim switches).  These are the only entries with
+# a trigger; the switch GPIOs report one too but must never be touched.
+lamps() {
+	local d n
+	for d in "$LEDS_SYSFS"/*; do
+		[ -d "$d" ] || continue
+		n=$(basename "$d")
+		case "$n" in
+			mmc*|*switch*|*_gpio) continue ;;
+		esac
+		[ -e "$d/trigger" ] && echo "$d"
+	done
+}
+
+set_all() {
+	local spec="$1" led
+	for led in $(lamps); do
+		led_apply "$led" "$spec"
+	done
+}
+
+stop_monitors() {
+	local s
+	for s in battery-led-monitor wifi-led-monitor modem-led-monitor; do
+		[ -x "/etc/init.d/$s" ] && /etc/init.d/$s stop 2>/dev/null
+	done
+}
+
+daemon() {
+	local t
+	t=$(cfg time)
+	case "$t" in ''|*[!0-9]*) t=10 ;; esac
+	[ "$t" -lt 1 ] && t=1
+
+	rm -f "$WAKE_FILE"
+	stop_monitors
+
+	# Light on boot, blank after t on battery, and wait for a power-key wake.
+	# On external power (VBUS) the lamps stay lit (常亮) instead of blanking.
+	set_all on
+	while :; do
+		sleep "$t"
+
+		# A wake that arrived during the lit phase extends it instead of
+		# flashing the lamps off and on again.
+		if [ -f "$WAKE_FILE" ]; then
+			rm -f "$WAKE_FILE"
+			continue
+		fi
+
+		# On external power there is no battery drain: keep the lamps lit.
+		if vbus; then
+			set_all on
+			continue
+		fi
+
+		# On battery: blank until the power key wakes us or power returns.
+		set_all off
+		while [ ! -f "$WAKE_FILE" ] && ! vbus; do
+			usleep 200000
+		done
+		rm -f "$WAKE_FILE"
+		set_all on
+	done
+}
+
+case "$1" in
+	daemon)
+		daemon
+		;;
+	wake)
+		[ "$(cfg enabled)" = "1" ] || exit 0
+		touch "$WAKE_FILE" 2>/dev/null
+		;;
+	*)
+		echo "usage: $0 {daemon|wake}" >&2
+		exit 1
+		;;
+esac

@@ -148,6 +148,23 @@ local function handle_actions()
             uci:commit("battery")
             return "Charge current control off"
         end
+    elseif act == "led_apply" then
+        local len = http.formvalue("led_enabled")
+        local lt = tonumber(http.formvalue("led_time"))
+        if not lt or lt < 1 or lt > 3600 then
+            return "Invalid LED time, enter 1-3600 seconds", true
+        end
+        if not uci:get("battery", "@led_power_save[0]") then
+            uci:section("battery", "led_power_save", nil,
+                        { enabled = "0", time = "10" })
+        end
+        uci:set("battery", "@led_power_save[0]", "enabled",
+                (len == "1") and "1" or "0")
+        uci:set("battery", "@led_power_save[0]", "time",
+                tostring(math.floor(lt)))
+        uci:commit("battery")
+        sys.call("/etc/init.d/led-power-save restart >/dev/null 2>&1")
+        return "LED settings saved"
     end
 end
 
@@ -187,6 +204,8 @@ local function collect()
         tmin    = uci:get("battery", "@charge[0]", "temp_derate_min") or "35",
         tmax    = uci:get("battery", "@charge[0]", "temp_derate_max") or "45",
         tstop   = uci:get("battery", "@charge[0]", "temp_stop") or "50",
+        led_enabled = uci:get("battery", "@led_power_save[0]", "enabled") or "0",
+        led_time    = uci:get("battery", "@led_power_save[0]", "time") or "10",
     }
 
     -- ---- runtime on battery -------------------------------------------------
