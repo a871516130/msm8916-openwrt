@@ -211,7 +211,7 @@ return view.extend({
 							'<label class="cbi-value-title" for="bat_led_enabled">' + _('Enable') + '</label>' +
 							'<div class="cbi-value-field">' +
 								'<input type="checkbox" id="bat_led_enabled" name="led_enabled" value="1" />' +
-								'<span class="hint">' + _('blank the lamps after the timeout on battery; while lit they show the real WAN/WiFi and charge state, and stay lit on external power') + '</span>' +
+								'<span class="hint">' + _('unchecked: lamps always show their real state; checked: blank after the timeout on battery, stay lit on external power') + '</span>' +
 							'</div>' +
 						'</div>' +
 						'<div class="cbi-value">' +
