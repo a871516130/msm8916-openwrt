@@ -3,16 +3,10 @@
 # LED power-save: blank the indicator lamps after a timeout and wake them on
 # the power key, but only while running on battery.
 #
-# The device carries a handful of lamps (red:power, the WAN/WiFi status lamps
-# and the bat_1..bat_4 charge lamps) that are driven continuously by the
-# per-function monitors.  On battery that is a constant drain.  When enabled,
-# this daemon takes the whole lamp set over:
-#   * stops the LED monitors so they cannot fight the blank,
-#   * lights every lamp on boot, blanks them after <time> seconds on battery,
-#   * keeps them lit (常亮) while on external power (VBUS), where there is no
-#     battery to drain,
-#   * re-lights them for <time> seconds whenever the power key is pressed
-#     (pwrkey-monitor signals us through 'led-power-save wake').
+# While lit, the lamps show their real state (WAN/WiFi status, charge level)
+# because the per-function monitors are left running.  The daemon only owns
+# the blanking: on battery it stops the monitors, blanks every lamp, and waits
+# for the power key or external power to light them again.
 #
 # Config: /etc/config/battery, section led_power_save
 #   enabled  0/1  (1 = power-save active)
@@ -28,7 +22,8 @@ cfg() {
 
 # True on external power (VBUS/USB): any power-supply class online=1.
 # On external power there is no battery drain to worry about, so the lamps are
-# allowed to stay lit (常亮); the power-save blanking only applies on battery.
+# allowed to stay lit (常亮) and show their real state; the blanking only
+# applies on battery.
 vbus() {
 	local p
 	for p in "$POWER_SUPPLY_DIR"/*; do
@@ -60,10 +55,31 @@ set_all() {
 	done
 }
 
+# A monitor is "running" when procd has its /bin/sh <script> instance up.
+# Note: must not pipe pgrep's result into head and rely on the exit code,
+# because the pipeline's status is head's (always 0) -- capture the pid
+# into a variable and test that instead.
+monitor_pid() {
+	local p
+	p=$(pgrep -f "^/bin/sh /usr/sbin/$1" 2>/dev/null | head -1)
+	[ -n "$p" ] && echo "$p"
+}
+
 stop_monitors() {
 	local s
 	for s in battery-led-monitor wifi-led-monitor modem-led-monitor; do
-		[ -x "/etc/init.d/$s" ] && /etc/init.d/$s stop 2>/dev/null
+		[ -x "/etc/init.d/$s" ] || continue
+		monitor_pid "$s" >/dev/null 2>&1 || continue
+		/etc/init.d/$s stop 2>/dev/null
+	done
+}
+
+start_monitors() {
+	local s
+	for s in battery-led-monitor wifi-led-monitor modem-led-monitor; do
+		[ -x "/etc/init.d/$s" ] || continue
+		monitor_pid "$s" >/dev/null 2>&1 && continue
+		/etc/init.d/$s start 2>/dev/null
 	done
 }
 
@@ -74,34 +90,41 @@ daemon() {
 	[ "$t" -lt 1 ] && t=1
 
 	rm -f "$WAKE_FILE"
-	stop_monitors
 
-	# Light on boot, blank after t on battery, and wait for a power-key wake.
-	# On external power (VBUS) the lamps stay lit (常亮) instead of blanking.
-	set_all on
+	# On start the per-function monitors are already up (procd starts them
+	# before us), so the lamps show their real state.  We only own the
+	# blanking, and only kick in on battery after the timeout.
 	while :; do
 		sleep "$t"
 
 		# A wake that arrived during the lit phase extends it instead of
-		# flashing the lamps off and on again.
+		# blanking the lamps off and on again.
 		if [ -f "$WAKE_FILE" ]; then
 			rm -f "$WAKE_FILE"
 			continue
 		fi
 
-		# On external power there is no battery drain: keep the lamps lit.
+		# On external power there is no battery drain: let the monitors keep
+		# the lamps lit (常亮) with their real state.
 		if vbus; then
-			set_all on
 			continue
 		fi
 
-		# On battery: blank until the power key wakes us or power returns.
+		# On battery: blank.  Stop the monitors so they cannot fight the
+		# blank, then hold the lamps off until the power key wakes us or
+		# external power returns.
+		stop_monitors
 		set_all off
 		while [ ! -f "$WAKE_FILE" ] && ! vbus; do
 			usleep 200000
 		done
 		rm -f "$WAKE_FILE"
+
+		# Light immediately for feedback, then hand the lamps back to the
+		# monitors so they show the real state again (they refresh within a
+		# couple of poll cycles).
 		set_all on
+		start_monitors
 	done
 }
 

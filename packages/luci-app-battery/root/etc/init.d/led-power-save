@@ -20,9 +20,11 @@ start_service() {
 }
 
 stop_service() {
-	# The daemon took the lamps over; give them back so the normal
-	# per-function states (charge, WAN, WiFi) resume.
+	# The daemon may have stopped the per-function monitors while blanking;
+	# give the lamps back so their normal states (charge, WAN, WiFi) resume.
 	for s in battery-led-monitor wifi-led-monitor modem-led-monitor; do
-		[ -x "/etc/init.d/$s" ] && /etc/init.d/$s start 2>/dev/null
+		[ -x "/etc/init.d/$s" ] || continue
+		pgrep -f "^/bin/sh /usr/sbin/$s" >/dev/null 2>&1 && continue
+		/etc/init.d/$s start 2>/dev/null
 	done
 }

@@ -236,8 +236,8 @@ msgstr "LED 省电模式"
 msgid "Enable"
 msgstr "启用"
 
-msgid "blank the lamps after the timeout on battery; they stay lit while on external power"
-msgstr "电池供电时，灯在超时后熄灭；外接电源时保持常亮"
+msgid "blank the lamps after the timeout on battery; while lit they show the real WAN/WiFi and charge state, and stay lit on external power"
+msgstr "电池供电时，灯在超时后熄灭；点亮期间显示真实 WAN/WiFi 与电量状态，外接电源时保持常亮"
 
 msgid "Light duration"
 msgstr "点亮时长"
