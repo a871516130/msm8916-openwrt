@@ -356,6 +356,11 @@
 				<span class="val <%=d.tstateclass%>" id="bat-tstate"><%=d.tstate%></span>
 			</div>
 
+			<div class="bat-row">
+				<span class="lbl"><%:Thermal state%></span>
+				<span class="val <%=d.thstateclass%>" id="bat-thstate"><%=d.thstate%></span>
+			</div>
+
 			<div class="cbi-value">
 				<label class="cbi-value-title" for="bat_enabled"><%:Enabled%></label>
 				<div class="cbi-value-field">
@@ -384,6 +389,27 @@
 				<label class="cbi-value-title" for="bat_trickle"><%:Top-off trickle%></label>
 				<div class="cbi-value-field">
 					<input id="bat_trickle" type="text" name="trickle" value="<%=d.trickle%>" size="4" /> <span class="hint"><%:minutes at 90 mA before stopping (0 = off)%></span>
+				</div>
+			</div>
+
+			<div class="cbi-value">
+				<label class="cbi-value-title" for="bat_tmin"><%:Derate below%></label>
+				<div class="cbi-value-field">
+					<input id="bat_tmin" type="text" name="temp_derate_min" value="<%=d.tmin%>" size="4" /> <span class="hint"><%:C, full current below this%></span>
+				</div>
+			</div>
+
+			<div class="cbi-value">
+				<label class="cbi-value-title" for="bat_tmax"><%:Derate above%></label>
+				<div class="cbi-value-field">
+					<input id="bat_tmax" type="text" name="temp_derate_max" value="<%=d.tmax%>" size="4" /> <span class="hint"><%:C, 90 mA floor at/above this%></span>
+				</div>
+			</div>
+
+			<div class="cbi-value">
+				<label class="cbi-value-title" for="bat_tstop"><%:Stop above%></label>
+				<div class="cbi-value-field">
+					<input id="bat_tstop" type="text" name="temp_stop" value="<%=d.tstop%>" size="4" /> <span class="hint"><%:C, disable charging (0 = off)%></span>
 				</div>
 			</div>
 
@@ -508,6 +534,12 @@
 		if (ts && d.tstate != null) {
 			ts.textContent = d.tstate;
 			ts.className = 'val ' + (d.tstateclass || '');
+		}
+
+		var ths = el('bat-thstate');
+		if (ths && d.thstate != null) {
+			ths.textContent = d.thstate;
+			ths.className = 'val ' + (d.thstateclass || '');
 		}
 
 		var cc = el('bat-cctrl');

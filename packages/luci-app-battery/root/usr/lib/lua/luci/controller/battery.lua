@@ -91,9 +91,15 @@ local function handle_actions()
         local resume  = http.formvalue("resume")
         local enabled = http.formvalue("enabled")
         local trickle = http.formvalue("trickle")
+        local tmin    = http.formvalue("temp_derate_min")
+        local tmax    = http.formvalue("temp_derate_max")
+        local tstop   = http.formvalue("temp_stop")
         local ln = tonumber(limit)
         local rn = tonumber(resume)
         local tn = tonumber(trickle)
+        local tminn = tonumber(tmin)
+        local tmaxn = tonumber(tmax)
+        local tstopn = tonumber(tstop)
 
         if not ln or not rn or ln < 1 or ln > 100 or rn < 1 or rn > 100 or rn >= ln then
             return "Invalid values, enter numbers between 1 and 100, resume below limit", true
@@ -101,10 +107,18 @@ local function handle_actions()
         if not tn or tn < 0 or tn > 120 then
             return "Invalid trickle time, enter 0-120 minutes", true
         end
+        if not tminn or tminn < 0 or tminn > 60 or
+           not tmaxn or tmaxn < 0 or tmaxn > 70 or tmaxn <= tminn or
+           not tstopn or tstopn < 0 or tstopn > 80 or tstopn < tmaxn then
+            return "Invalid thermal limits: 0 <= temp_derate_min < temp_derate_max <= temp_stop", true
+        end
 
         uci:set("battery", "@charge[0]", "limit", limit)
         uci:set("battery", "@charge[0]", "resume", resume)
         uci:set("battery", "@charge[0]", "trickle", tostring(math.floor(tn)))
+        uci:set("battery", "@charge[0]", "temp_derate_min", tostring(math.floor(tminn)))
+        uci:set("battery", "@charge[0]", "temp_derate_max", tostring(math.floor(tmaxn)))
+        uci:set("battery", "@charge[0]", "temp_stop", tostring(math.floor(tstopn)))
         uci:set("battery", "@charge[0]", "enabled",
                 (enabled == "1") and "1" or "0")
         uci:commit("battery")
@@ -170,6 +184,9 @@ local function collect()
         limit   = uci:get("battery", "@charge[0]", "limit")  or "85",
         resume  = uci:get("battery", "@charge[0]", "resume") or "80",
         trickle = uci:get("battery", "@charge[0]", "trickle") or "20",
+        tmin    = uci:get("battery", "@charge[0]", "temp_derate_min") or "35",
+        tmax    = uci:get("battery", "@charge[0]", "temp_derate_max") or "45",
+        tstop   = uci:get("battery", "@charge[0]", "temp_stop") or "50",
     }
 
     -- ---- runtime on battery -------------------------------------------------
@@ -300,6 +317,27 @@ local function collect()
     else
         d.tstate = tr("Standby")
         d.tstateclass = "bat-ok"
+    end
+
+    -- ---- thermal derating state -------------------------------------------
+    -- The monitor ramps the charge current linearly from full (at tmin) down
+    -- to the 90 mA floor (at tmax), and disables charging outright at tstop.
+    -- Show the active state from the current temperature, plus whether the
+    -- hard cutout has latched.
+    local tminn = tonumber(d.tmin) or 35
+    local tmaxn = tonumber(d.tmax) or 45
+    local tstopn = tonumber(d.tstop) or 50
+    local hot_latched = (io.open("/var/run/battery-charge-limit.hot", "r") ~= nil)
+    local tc = tempn and (tempn / 10) or nil
+    if hot_latched or (tc and tc >= tstopn) then
+        d.thstate = tr("Held off (hot)")
+        d.thstateclass = "bat-crit"
+    elseif tc and tc > tminn then
+        d.thstate = tr("Derating") .. " \u00b7 " .. string.format("%.0f C", tc)
+        d.thstateclass = "bat-warn"
+    else
+        d.thstate = tr("OK") .. (tc and (" \u00b7 " .. string.format("%.0f C", tc)) or "")
+        d.thstateclass = "bat-ok"
     end
 
     d.updated = os.date("%H:%M:%S")
