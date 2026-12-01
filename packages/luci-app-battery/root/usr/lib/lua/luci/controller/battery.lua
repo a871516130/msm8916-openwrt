@@ -14,6 +14,20 @@ local CHG     = "/sys/class/power_supply/pm8916-lbc-chgr"
 local BATT    = "/sys/class/power_supply/pm8916-bms-vm"
 local SESSION = "/etc/battery-session"
 
+-- The PMIC's out-of-range answer for batt-therm: -400 tenths, i.e. -40.0 C.
+-- That is also exactly what is returned with no cell connected at all, so this
+-- sentinel must never reach the page: it would claim the pack is sitting at the
+-- bottom of its datasheet window.  Gated on the value rather than on `absent`
+-- below so a genuinely failed temperature read with a cell in place fails the
+-- same way.
+local TEMP_NONE = -400
+
+-- UTF-8 middle dot.  This box runs ucLua 5.1, which knows neither \uXXXX
+-- nor \xXX escapes: both are emitted verbatim, so a separator written as
+-- "\u00b7" reached the browser as the literal text "u00b7" behind every
+-- state string in this file.
+local SEP = string.char(0xc2, 0xb7)
+
 local function tr(s)
     if not s or s == "" or s == "-" then return s end
     return i18n.translate(s)
@@ -40,6 +54,43 @@ local function fmt_temp(raw)
     local n = tonumber(raw)
     if not n then return raw end
     return string.format("%.1f C", n / 10)
+end
+
+-- Temperatures of the other sensors on the board: the SoC cluster, the 4G
+-- modem and the PMIC, all exposed as thermal zones.  Look them up by zone
+-- type rather than by index - thermal_zone0..N is not stable across boots.
+-- The BMS gauge is zone 0 on this device but is reported separately from
+-- power_supply, so it is dropped here to keep the two readings apart.
+--
+-- Note the scale differs from the BMS: power_supply exposes tenths of a
+-- degree (fmt_temp) while a thermal zone exposes millidegrees.
+local function fmt_mtemp(raw)
+    local n = tonumber(raw)
+    if not n then return raw end
+    return string.format("%.1f C", n / 1000)
+end
+
+local function thermal_map()
+    local out = {}
+    local f = io.popen("for z in /sys/class/thermal/thermal_zone*/; do " ..
+        "printf '%s %s\\n' \"$(cat ${z}type 2>/dev/null)\" " ..
+        "\"$(cat ${z}temp 2>/dev/null)\"; done")
+    if not f then return out end
+    for line in f:lines() do
+        local name, val = line:match("^(%S+)%s+(%d+)%s*$")
+        if name and val and name ~= "pm8916-bms-vm" then
+            out[name] = tonumber(val)
+        end
+    end
+    f:close()
+    return out
+end
+
+local function pick_zone(z, names)
+    for _, n in ipairs(names) do
+        if z[n] then return z[n] end
+    end
+    return nil
 end
 
 local function fmt_cur(ustr)
@@ -177,12 +228,29 @@ end
 local function collect()
     local uci = require "luci.model.uci".cursor()
 
-    local capraw  = rd(BATT .. "/capacity")
-    local tempraw = rd(BATT .. "/temp")
+    -- lbc-chgr/present is the one field the PMIC sets correctly.  With no cell
+    -- connected the BMS has nothing to measure, yet its sysfs keeps answering:
+    -- capacity, status and health from the last (or an empty) reading, and
+    -- voltage_now from the unregulated charger rail climbing towards VDD_MAX.
+    -- Those are not measurements of a battery, so they are withheld rather than
+    -- displayed and left for the user to doubt.
+    local present = rd(CHG .. "/present")
+    local absent  = (present == "0")
+
+    local function bmf(p)
+        if absent then return nil end
+        return rd(p)
+    end
+
+    local capraw  = bmf(BATT .. "/capacity")
+    local tempraw = bmf(BATT .. "/temp")
     local capn    = tonumber(capraw)
     local tempn   = tonumber(tempraw)
-    local rawst   = rd(BATT .. "/status")
-    local rawhlth = rd(BATT .. "/health")
+    if tempn and tempn <= TEMP_NONE then
+        tempn = nil
+    end
+    local rawst   = bmf(BATT .. "/status")
+    local rawhlth = bmf(BATT .. "/health")
 
     -- The BMS driver returns -ENODATA (unreadable) when the batt-therm channel
     -- is absent or its VADC read fails, so the sysfs read fails and rd() yields
@@ -191,18 +259,40 @@ local function collect()
     -- gauge must not present an unmeasured value as a real one.
     local tsensor = "bms"
 
+    -- Other sensors on the board, so the overview panel can show them.
+    -- Both spellings are accepted: thermal_zone *type* files use hyphens
+    -- ("modem-thermal", "cpu0_1-thermal") while the hwmon *name* files use
+    -- underscores for the same sensors, and a kernel change to either would
+    -- otherwise silently hide the reading.
+    local z = thermal_map()
+    local socn   = pick_zone(z, {
+        "cpu0_1-thermal", "cpu0_1_thermal",
+        "cpu2-3-thermal", "cpu2_3_thermal",
+        "soc-thermal",    "soc_thermal"
+    })
+    local modemn = pick_zone(z, { "modem-thermal", "modem_thermal", "modem" })
+
     local d = {
         online  = rd(CHG .. "/online"),
         ce      = rd(CHG .. "/charge_enabled"),
-        curr    = fmt_cur(rd(CHG .. "/constant_charge_current")),
+        curr    = fmt_cur(bmf(CHG .. "/constant_charge_current")),
         cvmax   = fmt_v(rd(CHG .. "/constant_charge_voltage_max")),
         cap     = capraw,
-        vnow    = fmt_v(rd(BATT .. "/voltage_now")),
+        vnow    = fmt_v(bmf(BATT .. "/voltage_now")),
         temp    = fmt_temp(tempn),
         tsensor = tsensor,
+        -- lbc-chgr/present: the frontend shows a "no battery" notice from this
+        -- rather than a page full of dashes.
+        present = present,
+        absent  = absent and "1" or "0",
+        -- socn/modemn are millidegrees, unlike the BMS tenths in temp.
+        soc     = fmt_mtemp(socn),
+        socn    = socn,
+        modem   = fmt_mtemp(modemn),
+        modemn  = modemn,
         health  = tr(rawhlth),
         status  = tr(rawst),
-        design  = fmt_cap(rd(BATT .. "/charge_full_design")),
+        design  = fmt_cap(bmf(BATT .. "/charge_full_design")),
         enabled = uci:get("battery", "@charge[0]", "enabled") or "1",
         limit   = uci:get("battery", "@charge[0]", "limit")  or "85",
         resume  = uci:get("battery", "@charge[0]", "resume") or "80",
@@ -286,20 +376,29 @@ local function collect()
 
     if tonumber(ss.last) then
         local dur = fmt_dur(ss.last)
-        d.lastsess = lstart and (dur .. " \u00b7 " .. os.date("%H:%M", lstart)) or dur
+        d.lastsess = lstart and (dur .. " " .. SEP .. " " .. os.date("%H:%M", lstart)) or dur
     else
         d.lastsess = nil
     end
 
-    if capn and capn < 15 then d.capclass = "bat-crit"
-    elseif capn and capn < 40 then d.capclass = "bat-warn"
-    else d.capclass = "bat-ok" end
+    -- No pack: nothing to grade.  bat-info is the neutral tone; bat-ok would
+    -- green-light an absent battery, and cappct must stay nil so the hero shows
+    -- a dash instead of a confident 0 %.
+    if absent then
+        d.capclass  = "bat-info"
+        d.tempclass = "bat-info"
+        d.cappct    = nil
+    else
+        if capn and capn < 15 then d.capclass = "bat-crit"
+        elseif capn and capn < 40 then d.capclass = "bat-warn"
+        else d.capclass = "bat-ok" end
 
-    if capn then d.cappct = math.floor(capn) else d.cappct = 0 end
+        if capn then d.cappct = math.floor(capn) else d.cappct = 0 end
 
-    if tempn and tempn >= 550 then d.tempclass = "bat-crit"
-    elseif tempn and tempn >= 450 then d.tempclass = "bat-warn"
-    else d.tempclass = "bat-ok" end
+        if tempn and tempn >= 550 then d.tempclass = "bat-crit"
+        elseif tempn and tempn >= 450 then d.tempclass = "bat-warn"
+        else d.tempclass = "bat-ok" end
+    end
 
     d.chgclass = (d.online == "1") and "bat-ok" or "bat-warn"
     d.ceclass  = (d.ce == "1") and "bat-ok" or "bat-warn"
@@ -309,6 +408,7 @@ local function collect()
     if rawst == "Charging" then d.stclass = "bat-ok"
     elseif rawst == "Full" then d.stclass = "bat-info"
     elseif rawst == "Not charging" and d.online == "1" then d.stclass = "bat-info"
+    elseif absent then d.stclass = "bat-info"
     else d.stclass = "bat-warn" end
 
     -- Explicit charging flag for the hero battery animation; the UI must not
@@ -328,22 +428,46 @@ local function collect()
     end
 
     -- ---- top-off (trickle) phase state ------------------------------------
-    -- The monitor records the epoch the 90 mA top-off started in
-    -- /var/run/battery-charge-limit.trickle; the window is trickle minutes.
-    local tstate_remain
+    -- The monitor writes the epoch the 90 mA top-off started into
+    -- /var/run/battery-charge-limit.trickle, and the window runs for trickle
+    -- minutes.  When the window has elapsed it latches the file to "done"
+    -- instead of deleting it: the latch must survive a monitor restart so the
+    -- 90 mA floor stays put until capacity falls back to resume.
+    --
+    -- Parsing only the numeric timestamp loses that third phase.
+    -- tonumber("done") is nil, so the state fell through to "Standby" -
+    -- which means "the top-off has not started", the opposite of the truth.
+    local tstate_remain, tstate_done
     local tfile = io.open("/var/run/battery-charge-limit.trickle", "r")
     if tfile then
-        local start = tonumber(tfile:read("*l"))
+        local raw = (tfile:read("*l") or ""):gsub("%s+$", "")
         tfile:close()
+        local start = tonumber(raw)
         if start then
             local tk = tonumber(d.trickle) or 20
             local remain = (start + tk * 60) - os.time()
-            if remain > 0 then tstate_remain = remain end
+            if remain > 0 then
+                tstate_remain = remain
+            else
+                tstate_done = true
+            end
+        elseif raw ~= "" then
+            -- Any non-numeric latch marks a completed top-off.  Matching the
+            -- raw word rather than requiring "done" means a later change to
+            -- the latch spelling cannot silently regress to "Standby".
+            tstate_done = true
         end
     end
     if tstate_remain then
-        d.tstate = tr("Trickling") .. " \u00b7 " .. fmt_dur(tstate_remain)
+        d.tstate = tr("Trickling") .. " " .. SEP .. " " .. fmt_dur(tstate_remain)
         d.tstateclass = "bat-warn"
+    elseif tstate_done then
+        -- d.curr is withheld when no cell is attached; concatenating it would
+        -- emit the literal word "nil" behind the state string.
+        local held = d.curr and (tr("held at") .. " " .. d.curr) or nil
+        d.tstate = held and (tr("Top-off done") .. " " .. SEP .. " " .. held)
+                              or tr("Top-off done")
+        d.tstateclass = "bat-info"
     else
         d.tstate = tr("Standby")
         d.tstateclass = "bat-ok"
@@ -363,10 +487,10 @@ local function collect()
         d.thstate = tr("Held off (hot)")
         d.thstateclass = "bat-crit"
     elseif tc and tc > tminn then
-        d.thstate = tr("Derating") .. " \u00b7 " .. string.format("%.0f C", tc)
+        d.thstate = tr("Derating") .. " " .. SEP .. " " .. string.format("%.0f C", tc)
         d.thstateclass = "bat-warn"
     else
-        d.thstate = tr("OK") .. (tc and (" \u00b7 " .. string.format("%.0f C", tc)) or "")
+        d.thstate = tr("OK") .. (tc and (" " .. SEP .. " " .. string.format("%.0f C", tc)) or "")
         d.thstateclass = "bat-ok"
     end
 

@@ -8,6 +8,12 @@ msgstr ""
 msgid "Battery & Charge Limit"
 msgstr "电池与充电限制"
 
+msgid "Battery"
+msgstr "电池"
+
+msgid "No battery"
+msgstr "未安装电池"
+
 msgid "Battery status"
 msgstr "电池状态"
 

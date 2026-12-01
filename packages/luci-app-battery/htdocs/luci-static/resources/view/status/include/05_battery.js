@@ -48,16 +48,49 @@ return baseclass.extend({
 	render: function(d) {
 		d = d || {};
 
+		// No cell connected.  The BMS keeps answering with a stale or empty
+		// reading in that state (it reported 79 % with the battery removed), so
+		// the panel says so outright instead of listing values that are not
+		// measurements.  lbc-chgr/present is what the PMIC sets correctly.
+		if (d.absent === '1') {
+			return E('table', { 'class': 'table' }, [
+				E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td left', 'width': '33%' }, [ _('Battery') ]),
+					E('td', { 'class': 'td left' },
+						[E('span', { 'class': 'label warning' }, _('No battery'))])
+				])
+			]);
+		}
+
 		// The battery page ships its own bat-ok/bat-warn/bat-crit colour
 		// classes via status.css, which the overview page does not load.
 		// Map onto the theme's generic label colours instead.
 		var tempclass = d.tempclass === 'bat-crit' ? 'error' :
 			d.tempclass === 'bat-warn' ? 'warning' : 'success';
 
+		// Colour a thermal-zone reading.  Those are millidegrees, unlike the
+		// battery's tenths, which is why the thresholds are three orders of
+		// magnitude apart.
+		var zoneclass = function(milli, warn, crit) {
+			if (milli == null) {
+				return 'success';
+			}
+			return (milli >= crit) ? 'error' :
+				(milli >= warn) ? 'warning' : 'success';
+		};
+
+		var temp_span = function(text, cls) {
+			return E('span', { 'class': 'label ' + cls }, text);
+		};
+
 		var fields = [
 			_('Capacity'),            (d.cappct != null) ? d.cappct + ' %' : null,
 			_('Battery temperature'), (d.temp && d.temp != '-') ?
-				E('span', { 'class': 'label ' + tempclass }, d.temp) : null,
+				temp_span(d.temp, tempclass) : null,
+			_('SoC temperature'),     (d.soc && d.soc != '-') ?
+				temp_span(d.soc, zoneclass(d.socn, 70000, 90000)) : null,
+			_('Modem temperature'),   (d.modem && d.modem != '-') ?
+				temp_span(d.modem, zoneclass(d.modemn, 75000, 95000)) : null,
 			_('Power input'),         d.chgtext,
 			_('Charge current'),      d.curr,
 			_('Pack voltage'),        d.vnow,

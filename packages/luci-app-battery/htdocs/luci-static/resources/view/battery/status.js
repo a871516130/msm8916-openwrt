@@ -322,7 +322,9 @@ return view.extend({
 
 		var sp = this.q('bat-status-pill');
 		if (sp) {
-			if (d.status != null)
+			if (d.absent === '1')
+				sp.textContent = _('No battery');
+			else if (d.status != null)
 				sp.textContent = d.status;
 			sp.className = 'bat-pill ' + (d.stclass || '');
 		}
