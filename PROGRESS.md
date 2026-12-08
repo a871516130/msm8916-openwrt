@@ -118,7 +118,9 @@
 - 刷机包：`/tmp/opencode/mf32lt-flash-final.tar.gz`（旧，sha256 `3143b380...`）—— **需在本次构建后重打**。
 - **2026-12-08 重打**：IMEI 写入修复（resp 匹配 cmd/cmd^1）+ 竞态安全分步流程（每步成功标志/回读二次确认/防假超时/自愈防丢写）+ LuCI 逐步进度显示。新包 `sha256 125fa923ba595bf9019ee6b7e4a272addb26c6bdd7efbc12ef4be9c212f12ce6`，包内 system.img sha256 `526e4be41ffad808563e1fb6c01d634434df958e20110ed65298aea3bfd2e3af`（含新版 imei-tool r2/imei-write-flow/进度页面，sha256sums 全 OK）。
 - **2026-12-09 重打**：修复 LuCI 高级蜂窝网络页崩溃（`attempt to index global 'kv'`，collect() 局部变量跨作用域引用）→ 改为 `d.imei_mm`。新包 `sha256 609a17187186b746a3b86a556f4e79a9e70b442c2f89e5517faa46e057f54a9a`，包内 system.img sha256 `39418bac7356322647aa708670bf2b373d3f2f4d34cc17644f47c2c67a30203d`（luci-app-cellular r8，sha256sums 全 OK）。
-- **2026-12-09 LuCI 端到端验证**：在设备 LuCI 页面提交新 IMEI，`imei-write-flow` 后台执行并在进度文件报 `done: ✅ IMEI 868408030580779 写入并生效，网络已注册，NV/QMI 一致(二次确认)` —— 页面提交 → 后台竞态安全流程 → 写入 → attach → 多位置验证整条链路打通。事后已用同一流程回写原值 `868408030580001`。
+- **2026-12-09 LuCI 端到端验证**：在设备 LuCI 页面提交新 IMEI，`imei-write-flow` 后台执行并在进度文件报 `done: ✅ IMEI 868408030580779 写入并生效，网络已注册，NV/QMI 一致(二次确认)` —— 页面提交 → 后台竞态安全流程 → 写入 → attach → 多位置验证整条链路打通。事后已用同一流程回写原值 `868408030580001`（NV 550 / QMI DMS / mmcli 三处一致）。
+- **2026-12-09 发现（重要）**：短时间内大量软复位 modem（本会话累计多次写 IMEI + 复位）会触发**运营商侧注册拒绝**（`network rejection access technology: lte`、`registration-denied`、漫游到 46011 被拒），信号仍 100%。结论：**连续多次写 IMEI 时不应连续复位**，每次写入/复位后应留出冷却时间。`imei-write-flow` 的 step6 已据此增强：上限放宽到 240s + 超时后回读二次确认（防假超时）+ 回读 verify 确认写入本身完好 + 检测 `network rejection`/`registration-denied` 并提示"运营商短时限制，静置可自恢复"。
+- **2026-12-09 排查结论（本板 RAT 限制，重要）**：msm8916/mf32lt 的 QMI 插件**把 capability 锁死为 LTE-only**（`mmcli --set-current-capabilities="gsm-umts|lte"` 一律返回 `Unsupported: The given combination of capabilities is not supported`），载波表虽写 `3g|4g`，实际只能跑 LTE；因此 LTE 被拒时**无 3G 回落可用**。另：本板 mmcli 1.24 无 `--set-mode`/`--preferred-mode`（报 `no actions specified`），AT 口 `/dev/wwan0at1` 被 ModemManager 独占、原始 AT 无回显。被拒时 modem camped 在 46011（数据 PLMN、漫游）；注册成功时 camped 在 46001（本 PLMN、CHN-UNICOM）——注册成败取决于能否落回 46001 小区。
 
 ## 2026-11-21 会话摘要（历史）
 

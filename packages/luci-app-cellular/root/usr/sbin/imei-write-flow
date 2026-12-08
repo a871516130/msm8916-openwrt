@@ -134,11 +134,13 @@ fi
 # ============ 注册 + 最终验证 ============
 # 等待网络注册：MM 重启后 modem 短暂 failed，轮询直到 registered 且 IMEI 对上。
 # 二次确认：连续两次轮询都 registered 且 IMEI==目标 才成功（防瞬态误判）。
-set_step "step6: 等待网络注册 (轮询 mmcli, 上限180s)..."
+# 注：短时间内多次写 IMEI/复位会触发运营商侧注册拒绝（实测 LTE 被拒、漫游被拒，
+# 静置约 3 分钟自恢复），故上限放宽到 240s，超时后先回读确认真超时并区分原因。
+set_step "step6: 等待网络注册 (轮询 mmcli, 上限240s)..."
 REG_OK=""
 STATE=""; IM=""
 PREV_REG=""
-for i in $(seq 1 36); do
+for i in $(seq 1 48); do
 	sleep 5
 	STATE=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*state: *\([^ ]*\).*/\1/p' | head -1)
 	IM=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*imei: *\([0-9]*\).*/\1/p' | head -1)
@@ -154,7 +156,34 @@ for i in $(seq 1 36); do
 	fi
 done
 if [ -z "$REG_OK" ]; then
-	set_step "error: 步骤6 等待注册超时(180s) - 最后 state=$STATE, mmcli_imei=$IM"
+	# 超时后回读二次确认（防假超时）：再采 3 次，任一确认即视为成功。
+	set_step "step6: 注册等待超时，回读二次确认(3次)..."
+	for i in 1 2 3; do
+		sleep 5
+		STATE=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*state: *\([^ ]*\).*/\1/p' | head -1)
+		IM=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*imei: *\([0-9]*\).*/\1/p' | head -1)
+		if [ "$STATE" = "registered" ] && [ "$IM" = "$TARGET" ]; then
+			REG_OK="1"
+			break
+		fi
+	done
+fi
+if [ -z "$REG_OK" ]; then
+	# 回读确认确未注册：先确认写入本身是否完好（写入成功但注册被拒要如实区分）。
+	VOUT=$(timeout 60 imei-tool verify 2>/dev/null || true)
+	WRITTEN=""
+	if printf "%s" "$VOUT" | grep -q "RESULT: OK - IMEI $TARGET"; then
+		WRITTEN="（IMEI 已写入并 NV/QMI 一致，仅网络注册未完成）"
+	fi
+	# 区分运营商侧拒绝：mmcli 的 network rejection + qmicli 的 registration state。
+	REJ=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*network rejection access technology: *\([^ ]*\).*/\1/p' | head -1)
+	RSTATE=$(timeout 10 qmicli -p -d /dev/wwan0qmi0 --nas-get-serving-system 2>/dev/null \
+		| sed -n "s/.*Registration state: *'\([^']*\)'.*/\1/p" | head -1)
+	if [ -n "$REJ" ] || [ "$RSTATE" = "registration-denied" ]; then
+		set_step "error: 步骤6 网络注册超时(240s+回读确认) - 运营商侧拒绝注册(拒绝频段=$REJ, qmi=$RSTATE)。$WRITTEN 原因常为短时间内多次写 IMEI/复位触发的运营商短时限制，静置数分钟通常自行恢复，请稍后在本页刷新查看。"
+		exit 1
+	fi
+	set_step "error: 步骤6 等待注册超时(240s+回读确认) - 最后 state=$STATE, mmcli_imei=$IM, qmi=$RSTATE。$WRITTEN 可稍后在本页刷新查看注册状态。"
 	exit 1
 fi
 set_step "step6-done: ✅ 网络已注册(二次确认), mmcli IMEI=$IM"
