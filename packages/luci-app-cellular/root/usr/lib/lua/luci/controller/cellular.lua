@@ -506,9 +506,22 @@ function action_status()
 	local sim_final = d.sim or {}
 	d.nosim = not (sim_final.iccid or sim_final.imsi)
 
-	-- NV 550 存储的 IMEI（imei-tool），与 mmcli 报告的 modem.3gpp.imei 分开
-	local im = run(IMEI_TOOL .. " get 2>&1")
-	d.imei_nv = im and im:gsub("%s+$", "") or ""
+	-- IMEI：优先 ModemManager 报告的 modem.3gpp.imei（真实设备 IMEI，
+	-- 经 QMI DMS 读 NV 存储的 IMEI，可靠）。imei-tool 的 DIAG NV read 在
+	-- 该平台不可靠（实测返回 "NV 550: bad reply cmd 0x26"），仅作回退；
+	-- 且仅接受 15 位数字，避免把工具的错误串填入输入框。
+	-- 写 IMEI 仍走 imei-tool set（NV 550 持久化）。
+	local imei_mm = kv["modem.3gpp.imei"]
+	if imei_mm and imei_mm:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then
+		d.imei_nv = imei_mm
+	else
+		local im = (run(IMEI_TOOL .. " get 2>&1") or ""):gsub("%s+$", "")
+		if im:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then
+			d.imei_nv = im
+		else
+			d.imei_nv = ""
+		end
+	end
 
 	-- 当前强制运营商配置（运营商配置下拉），缺省 auto
 	d.force_carrier = "auto"
