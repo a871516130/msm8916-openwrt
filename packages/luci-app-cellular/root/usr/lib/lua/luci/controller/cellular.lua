@@ -336,6 +336,9 @@ local function collect(has_sim)
 	end
 
 	local kv = kvparse(out)
+	-- IMEI 单列存入 d（mmcli 权威源），供 action_status 使用；
+	-- 不能跨函数引用本函数局部的 kv（作用域外为 nil）。
+	d.imei_mm = kv["modem.3gpp.imei"]
 	for _, p in ipairs(FIELDS) do
 		d[p[2]] = kv[p[1]] or "--"
 	end
@@ -533,11 +536,10 @@ function action_status()
 	d.nosim = not (sim_final.iccid or sim_final.imsi)
 
 	-- IMEI：优先 ModemManager 报告的 modem.3gpp.imei（真实设备 IMEI，
-	-- 经 QMI DMS 读 NV 存储的 IMEI，可靠）。imei-tool 的 DIAG NV read 在
-	-- 该平台不可靠（实测返回 "NV 550: bad reply cmd 0x26"），仅作回退；
-	-- 且仅接受 15 位数字，避免把工具的错误串填入输入框。
-	-- 写 IMEI 仍走 imei-tool set（NV 550 持久化）。
-	local imei_mm = kv["modem.3gpp.imei"]
+	-- 经 QMI DMS 读 NV 存储的 IMEI，可靠；collect() 已读入 d.imei_mm）。
+	-- imei-tool 的 DIAG NV read（NV 550）作为回退；仅接受 15 位数字，
+	-- 避免把工具的错误串填入输入框。写 IMEI 仍走 imei-write-flow。
+	local imei_mm = d.imei_mm
 	if imei_mm and imei_mm:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then
 		d.imei_nv = imei_mm
 	else
