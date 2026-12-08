@@ -118,6 +118,7 @@
 - 刷机包：`/tmp/opencode/mf32lt-flash-final.tar.gz`（旧，sha256 `3143b380...`）—— **需在本次构建后重打**。
 - **2026-12-08 重打**：IMEI 写入修复（resp 匹配 cmd/cmd^1）+ 竞态安全分步流程（每步成功标志/回读二次确认/防假超时/自愈防丢写）+ LuCI 逐步进度显示。新包 `sha256 125fa923ba595bf9019ee6b7e4a272addb26c6bdd7efbc12ef4be9c212f12ce6`，包内 system.img sha256 `526e4be41ffad808563e1fb6c01d634434df958e20110ed65298aea3bfd2e3af`（含新版 imei-tool r2/imei-write-flow/进度页面，sha256sums 全 OK）。
 - **2026-12-09 重打**：修复 LuCI 高级蜂窝网络页崩溃（`attempt to index global 'kv'`，collect() 局部变量跨作用域引用）→ 改为 `d.imei_mm`。新包 `sha256 609a17187186b746a3b86a556f4e79a9e70b442c2f89e5517faa46e057f54a9a`，包内 system.img sha256 `39418bac7356322647aa708670bf2b373d3f2f4d34cc17644f47c2c67a30203d`（luci-app-cellular r8，sha256sums 全 OK）。
+- **2026-12-09 LuCI 端到端验证**：在设备 LuCI 页面提交新 IMEI，`imei-write-flow` 后台执行并在进度文件报 `done: ✅ IMEI 868408030580779 写入并生效，网络已注册，NV/QMI 一致(二次确认)` —— 页面提交 → 后台竞态安全流程 → 写入 → attach → 多位置验证整条链路打通。事后已用同一流程回写原值 `868408030580001`。
 
 ## 2026-11-21 会话摘要（历史）
 
