@@ -207,22 +207,25 @@ msgid "Invalid trickle time, enter 0-120 minutes"
 msgstr "涓流时间无效：请输入 0 到 120 分钟"
 
 msgid "Thermal state"
-msgstr "热状态"
+msgstr "过热保护"
+
+msgid "OK"
+msgstr "未触发"
 
 msgid "Derating"
-msgstr "降额中"
+msgstr "正在降额"
 
 msgid "Held off (hot)"
-msgstr "过热停充"
+msgstr "已停止充电（过热）"
 
 msgid "Derate below"
-msgstr "降额下限"
+msgstr "降额下限温度"
 
 msgid "Derate above"
-msgstr "降额上限"
+msgstr "降额上限温度"
 
 msgid "Stop above"
-msgstr "停充上限"
+msgstr "过热停充温度"
 
 msgid "C, full current below this"
 msgstr "°C，低于此温度全电流"

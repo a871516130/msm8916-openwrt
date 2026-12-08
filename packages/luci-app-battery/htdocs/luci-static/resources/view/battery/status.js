@@ -66,6 +66,7 @@ return view.extend({
 		this.root.innerHTML = this.renderMarkup();
 
 		this.applyTheme();
+		this.setupThemeObserver();
 
 		this.bindChargeButtons();
 		this.bindCurrentForm();
@@ -78,6 +79,39 @@ return view.extend({
 
 		return this.root;
 	},
+
+	/*
+	 * applyTheme() runs once at render, but the active LuCI theme can change
+	 * while the view is open (theme selector / user preference).  Watch the
+	 * body's class and inline style and re-measure the palette when they
+	 * change, so the page follows the theme instead of freezing on whatever
+	 * theme was active at load.
+	 */
+	setupThemeObserver: function() {
+		var self = this;
+		if (this._themeObs)
+			return;
+		this._themeObs = new MutationObserver(function() {
+			if (self._themeTimer)
+				clearTimeout(self._themeTimer);
+			self._themeTimer = setTimeout(function() {
+				self.applyTheme();
+			}, 120);
+		});
+		this._themeObs.observe(document.body, {
+			attributes: true,
+			attributeFilter: ['class', 'style']
+		});
+	},
+
+	/*
+	 * This page renders its own submit button per card and posts through XHR,
+	 * so the generic LuCI footer (Save / Save & Apply / Reset) has nothing to
+	 * act on.  Null the handlers, as the other status pages do.
+	 */
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null,
 
 	/*
 	 * Measure the page background once and flip .bat-dark on the root when it
@@ -609,8 +643,9 @@ return view.extend({
 		if (!t || !msg)
 			return;
 		t.textContent = msg;
-		t.style.background = ok ? '#2f8f45' : '#c0392b';
-		t.className = 'bat-toast bat-toast-show';
+		/* colour from the theme palette (var --ok/--crit on .bat-page) so it
+		 * follows the active LuCI theme instead of fixed RGB. */
+		t.className = 'bat-toast bat-toast-show ' + (ok ? 'bat-toast-ok' : 'bat-toast-err');
 		if (this.toastTimer)
 			clearTimeout(this.toastTimer);
 		this.toastTimer = setTimeout(function() {

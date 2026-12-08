@@ -316,9 +316,18 @@
 	color: var(--text);
 	font-size: .94em;
 	font-weight: 600;
-	min-width: 62px;
 	outline: none;
 	transition: border-color .15s, box-shadow .15s;
+}
+/* Numeric fields are fixed width so "Stop charging at" and "Resume at" (and
+ * the trickle / derate / stop fields) line up on both edges instead of
+ * drifting with the typed value.  Selects stay auto-width. */
+.bat-page input[type="text"] {
+	width: 64px;
+	min-width: 0;
+}
+.bat-page select {
+	min-width: 92px;
 }
 .bat-page input[type="text"]:focus,
 .bat-page select:focus {
@@ -382,10 +391,20 @@
 	height: 24px;
 	flex: 0 0 auto;
 }
+/* The LuCI themes style input[type=checkbox] with their own ::before tick /
+ * box.  This switch replaces the native control (appearance:none below), so
+ * any theme ::before would paint a stray black tick / block on the pill —
+ * suppress it and keep our own pill + thumb. */
+.bat-switch input::before {
+	content: none !important;
+	display: none !important;
+	background: none !important;
+	box-shadow: none !important;
+}
 .bat-switch input {
-	-webkit-appearance: none;
-	appearance: none;
-	margin: 0;
+	-webkit-appearance: none !important;
+	appearance: none !important;
+	margin: 0 !important;
 	width: 44px;
 	height: 24px;
 	border-radius: 999px;
@@ -408,8 +427,8 @@
 	transition: transform .2s ease;
 }
 .bat-switch input:checked {
-	background: var(--ok);
-	border-color: transparent;
+	background: var(--ok) !important;
+	border-color: transparent !important;
 }
 .bat-switch input:checked::after { transform: translateX(20px); }
 
@@ -486,4 +505,6 @@
 	pointer-events: none;
 	transition: opacity .25s ease, transform .25s ease;
 }
+.bat-toast.bat-toast-ok  { background: var(--ok); }
+.bat-toast.bat-toast-err { background: var(--crit); }
 .bat-toast.bat-toast-show { opacity: 1; transform: none; }
