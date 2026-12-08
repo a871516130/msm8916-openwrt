@@ -118,3 +118,24 @@ msgstr "调制解调器崩溃后，基带可能进入低功耗僵尸状态（无
 
 msgid "Watchdog restart requested; check status if anything looks wrong."
 msgstr "已请求重启看门狗；如有异常请检查状态。"
+
+msgid "SIM data service"
+msgstr "SIM 数据服务"
+
+msgid "Auto (no downlink with this SIM since boot = no data service)"
+msgstr "自动（此 SIM 开机以来无下行 = 无数据服务）"
+
+msgid "Data SIM (only a call holds the ladder)"
+msgstr "数据 SIM（仅通话时保持阶梯）"
+
+msgid "Voice-only SIM"
+msgstr "仅语音 SIM"
+
+msgid "Voice liveness hold"
+msgstr "语音存活保持"
+
+msgid "Voice hold recheck (seconds)"
+msgstr "语音保持复查间隔（秒）"
+
+msgid "Drop modem default route during hold"
+msgstr "保持期间移除调制解调器默认路由"

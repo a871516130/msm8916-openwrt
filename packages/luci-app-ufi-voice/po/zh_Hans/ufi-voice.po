@@ -311,8 +311,16 @@ msgstr "留空将生成随机密码并与 Asterisk 共享。"
 msgid "Mobile interface"
 msgstr "移动网络接口"
 
-msgid "netifd interface of the mobile data connection."
-msgstr "移动数据连接的 netifd 接口。"
+msgid ""
+"netifd interface of the mobile data connection. Pick an interface or type "
+"one."
+msgstr "移动数据连接的 netifd 接口。从下拉选择或手动输入。"
+
+msgid "current"
+msgstr "当前"
+
+msgid "— type a MAC address —"
+msgstr "— 输入 MAC 地址 —"
 
 msgid "Restart IMS after (seconds)"
 msgstr "IMS 重启延迟（秒）"
@@ -325,3 +333,91 @@ msgstr ""
 
 msgid "Saved, but applying failed: "
 msgstr "已保存，但应用失败："
+
+msgid "Call status"
+msgstr "通话状态"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "In call"
+msgstr "通话中"
+
+msgid "Dialing"
+msgstr "呼出中"
+
+msgid "Ringing out"
+msgstr "呼出响铃"
+
+msgid "Incoming call"
+msgstr "来电中"
+
+msgid "On hold"
+msgstr "已保持"
+
+msgid "Call waiting"
+msgstr "等待中"
+
+msgid "Ended"
+msgstr "已挂断"
+
+msgid "from"
+msgstr "来自"
+
+msgid "to"
+msgstr "呼出至"
+
+msgid "Call control"
+msgstr "通话控制"
+
+msgid "Dial"
+msgstr "拨号"
+
+msgid "Answer"
+msgstr "接听"
+
+msgid "Hang up"
+msgstr "挂断"
+
+msgid "Enter a number to dial"
+msgstr "请输入要拨打的号码"
+
+msgid ""
+"Incoming calls ring on the headset; the active call is shown above."
+msgstr "来电在耳机上振铃；当前活动通话显示在上方。"
+
+msgid "Call history"
+msgstr "通话记录"
+
+msgid "no calls"
+msgstr "暂无通话"
+
+msgid "Direction"
+msgstr "方向"
+
+msgid "Incoming"
+msgstr "呼入"
+
+msgid "Outgoing"
+msgstr "呼出"
+
+msgid "Duration"
+msgstr "通话时间"
+
+msgid "Answered"
+msgstr "已接听"
+
+msgid "Missed"
+msgstr "未接"
+
+msgid "Failed"
+msgstr "未接通"
+
+msgid "Clear"
+msgstr "清空"
+
+msgid "Time"
+msgstr "时间"
+
+msgid "State"
+msgstr "状态"

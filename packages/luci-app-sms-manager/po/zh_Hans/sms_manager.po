@@ -76,14 +76,8 @@ msgstr "删除消息"
 msgid "Refresh"
 msgstr "刷新"
 
-msgid ""
-msgstr ""
-
 msgid "Please specify the command to send"
 msgstr "请指定要发送的命令"
-
-msgid "Please set the modem for communication"
-msgstr "请设置用于通信的调制解调器"
 
 msgid "User interface for sending AT commands using ModemManager."
 msgstr "使用ModemManager发送AT命令的用户界面。"
@@ -109,17 +103,11 @@ msgstr "发送命令"
 msgid "Reply"
 msgstr "回复"
 
-msgid ""
-msgstr ""
-
 msgid "Please specify the phone number to which you want to send the message"
 msgstr "请指定要发送消息的电话号码"
 
 msgid "Please specify the message you want to send"
 msgstr "请指定要发送的消息"
-
-msgid "Please set the modem for communication"
-msgstr "请设置用于通信的调制解调器"
 
 msgid "Please specify phone number"
 msgstr "请指定电话号码"
@@ -141,9 +129,6 @@ msgstr "电话号码前应加上国家代码（对于中国是+86）。"
 
 msgid "User interface for sending messages using ModemManager."
 msgstr "使用ModemManager发送消息的用户界面。"
-
-msgid "SMS Messages"
-msgstr "短信消息"
 
 msgid "User contacts"
 msgstr "用户联系人"
@@ -181,9 +166,6 @@ msgstr "剩余字符："
 msgid "160"
 msgstr "160"
 
-msgid "Clear form"
-msgstr "清除表单"
-
 msgid "Send"
 msgstr "发送"
 
@@ -199,9 +181,6 @@ msgstr "发送至号码"
 msgid "Status"
 msgstr "状态"
 
-msgid ""
-msgstr ""
-
 msgid "Error sending USSD code. Please check modem status."
 msgstr "发送USSD代码时出错。请检查调制解调器状态。"
 
@@ -213,9 +192,6 @@ msgstr "未找到调制解调器。请检查ModemManager。"
 
 msgid "Please specify the code to send"
 msgstr "请指定要发送的代码"
-
-msgid "Please set the modem for communication"
-msgstr "请设置用于通信的调制解调器"
 
 msgid "User interface for sending USSD codes using ModemManager."
 msgstr "使用ModemManager发送USSD代码的用户界面。"
@@ -244,17 +220,8 @@ msgstr "从顶部查看新回复"
 msgid "Turn over the replies."
 msgstr "翻转回复。"
 
-msgid "Clear form"
-msgstr "清除表单"
-
 msgid "Send code"
 msgstr "发送代码"
-
-msgid "Reply"
-msgstr "回复"
-
-msgid ""
-msgstr ""
 
 msgid "The tab allows users to support the package."
 msgstr "此标签允许用户支持该软件包。"
@@ -307,9 +274,6 @@ msgstr "作者（软件包维护者）"
 msgid "Information about package author and available support options."
 msgstr "关于软件包作者和可用支持选项的信息。"
 
-msgid ""
-msgstr ""
-
 msgid "Configuration SMS Manager"
 msgstr "短信管理器配置"
 
@@ -355,9 +319,6 @@ msgstr "请先配置短信读取调制解调器"
 msgid "No SMS messages found on modem"
 msgstr "调制解调器上未找到短信消息"
 
-msgid "No SMS messages found"
-msgstr "未找到短信消息"
-
 msgid "Error saving file: "
 msgstr "保存文件时出错："
 
@@ -381,9 +342,6 @@ msgstr "删除"
 
 msgid "All messages deleted successfully"
 msgstr "所有消息已成功删除"
-
-msgid "Error deleting messages: "
-msgstr "删除消息时出错："
 
 msgid "SMS sending modem"
 msgstr "短信发送调制解调器"
@@ -409,9 +367,6 @@ msgstr "启用群组消息"
 msgid "This option allows you to send one message to all contacts in the user's contact list."
 msgstr "此选项允许您向用户联系人列表中的所有联系人发送一条消息。"
 
-msgid "User contacts"
-msgstr "用户联系人"
-
 msgid "Each line must have the following format: 'Contact name;phone number'. For user convenience, the file is saved to the location <code>/etc/modem/sms_manager_phonebook.user</code>."
 msgstr "每行必须具有以下格式：'联系人姓名;电话号码'。为了用户方便，文件保存在位置<code>/etc/modem/sms_manager_phonebook.user</code>。"
 
@@ -420,9 +375,6 @@ msgstr "USSD代码设置"
 
 msgid "USSD sending modem"
 msgstr "USSD发送调制解调器"
-
-msgid "User USSD codes"
-msgstr "用户USSD代码"
 
 msgid "Each line must have the following format: 'Code description;code'. For user convenience, the file is saved to the location <code>/etc/modem/sms_manager_ussdcodes.user</code>."
 msgstr "每行必须具有以下格式：'代码描述;代码'。为了用户方便，文件保存在位置<code>/etc/modem/sms_manager_ussdcodes.user</code>。"
@@ -435,9 +387,6 @@ msgstr "AT命令发送调制解调器"
 
 msgid "Select one of the available modems from ModemManager. <br /><br /><b>Important</b> <br />Sending AT commands via ModemManager requires the AT command interface to be compiled in. This functionality is not available in the standard ModemManager package and requires custom compilation with AT command support enabled."
 msgstr "从ModemManager中选择一个可用的调制解调器。<br /><br /><b>重要</b> <br />通过ModemManager发送AT命令需要编译AT命令接口。此功能在标准ModemManager包中不可用，需要启用AT命令支持的自定义编译。"
-
-msgid "User AT commands"
-msgstr "用户AT命令"
 
 msgid "Each line must have the following format: 'At command description;AT command'. For user convenience, the file is saved to the location <code>/etc/modem/sms_manager_atcmmds.user</code>."
 msgstr "每行必须具有以下格式：'AT命令描述;AT命令'。为了用户方便，文件保存在位置<code>/etc/modem/sms_manager_atcmmds.user</code>。"
@@ -482,7 +431,7 @@ msgid "The diode is dedicated only to these notifications"
 msgstr "LED仅用于这些通知"
 
 msgid "Select 'No' in case the router has only one LED or if the LED is multi-tasking. <br /><br /><b>Important</b> <br />This option requires LED to be defined in the system (if possible) to work properly. This requirement applies when the diode supports multiple tasks."
-msgstr "如果路由器只有一个LED或LED是多任务的，请选择"否"。<br /><br /><b>重要</b> <br />此选项需要在系统中定义LED（如果可能）才能正常工作。当LED支持多个任务时适用此要求。"
+msgstr "如果路由器只有一个LED或LED是多任务的，请选择\"否\"。<br /><br /><b>重要</b> <br />此选项需要在系统中定义LED（如果可能）才能正常工作。当LED支持多个任务时适用此要求。"
 
 msgid "No"
 msgstr "否"
@@ -754,9 +703,6 @@ msgstr "显示通知图标"
 msgid "Show the new message notification icon on the status overview page."
 msgstr "在状态概览页面上显示新消息通知图标。"
 
-msgid "Loading..."
-msgstr "加载中..."
-
 msgid "Modem"
 msgstr "调制解调器"
 
@@ -826,4 +772,5 @@ msgstr "您确定要删除文件夹中的所有文件吗？"
 msgid "All files deleted successfully"
 msgstr "所有文件删除成功"
 
-
+msgid "This option allows you to delete all SMS messages when they are not visible in the 'Received Messages' tab."
+msgstr "此选项允许您删除『已接收消息』标签页中不可见的所有短信。"

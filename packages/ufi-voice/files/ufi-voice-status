@@ -2,15 +2,23 @@
 # ufi-voice-status - one-shot JSON status for the LuCI phone page.
 #
 # Everything here is read-only. Each probe has its own timeout so a dead
-# modem or a stopped Asterisk cannot hang the page.
+# modem or a stuck probe cannot hang the page.
+
+# --calls: light mode for the live call-status poll. Only the modem's call
+# list is read, so the poll is cheap and does not spam the diagnostic log
+# or run the slow IMS probe. Outputs {calls, call_list, call_active_since}.
+CALLS_ONLY=0
+[ "$1" = "--calls" ] && CALLS_ONLY=1
 
 # --- diagnostics ---------------------------------------------------------
 # 记录每次调用：确认 LuCI 的 fs.exec 是否真的执行到本脚本、耗时多少。
 # 若页面显示 "—" 但这里没有新增记录，说明 LuCI 根本没调用到；若有记录但
 # 耗时很长，说明探针超时把总耗时顶出 rpcd 超时、页面拿不到 stdout。
-_u0=$(date +%s)
-echo "$(date '+%H:%M:%S') pid=$$ ppid=$PPID start" >> /tmp/ufi-status.log 2>/dev/null
-trap '_u1=$(date +%s); echo "   took $((_u1 - _u0))s" >> /tmp/ufi-status.log 2>/dev/null' EXIT
+if [ "$CALLS_ONLY" = 0 ]; then
+	_u0=$(date +%s)
+	echo "$(date '+%H:%M:%S') pid=$$ ppid=$PPID start" >> /tmp/ufi-status.log 2>/dev/null
+	trap '_u1=$(date +%s); echo "   took $((_u1 - _u0))s" >> /tmp/ufi-status.log 2>/dev/null' EXIT
+fi
 
 json_str() {
 	printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
@@ -25,6 +33,88 @@ svc_bin() {
 svc_script() {
 	pgrep -f "$1" >/dev/null 2>&1 && echo running || echo stopped
 }
+
+# --- calls ---------------------------------------------------------------
+# Parse `mmcli -m any --voice-list-calls -K` into per-call JSON and track the
+# active-call start so the page can show a live duration. The start is kept in
+# /tmp (id|epoch) so a page reload mid-call does not reset the timer.
+do_calls() {
+	call_count=0
+	calls_json=""
+	call_active_since=0
+
+	call_list=$(timeout 3 mmcli -m any --voice-list-calls -K 2>/dev/null)
+	[ -n "$call_list" ] || call_list=""
+
+	call_count=$(printf '%s\n' "$call_list" | awk '
+		/^modem.voice.call[[:space:]]*:[[:space:]]*[0-9]+/ { sub(/^.*: /, ""); print; exit }')
+	[ -n "$call_count" ] || call_count=0
+
+	calls_json=$(printf '%s\n' "$call_list" | awk '
+		function jstr(s) {
+			gsub(/\\/, "\\\\", s)
+			gsub(/"/, "\\\"", s)
+			return "\"" s "\""
+		}
+		/^modem.voice.call[[:space:]]*:[[:space:]]*[0-9]+[[:space:]]*$/ { next }
+		/^modem.voice.call\[[0-9]+\]\./ {
+			key = $0; sub(/ :.*/, "", key)
+			val = $0; sub(/^[^:]*: /, "", val)
+			rest = key; sub(/^modem.voice.call\[/, "", rest)
+			n = rest; sub(/\].*/, "", n)
+			f = rest; sub(/^[0-9]+\]\./, "", f)
+			if (n == "") next
+			if (!(n in seen)) { seen[n] = 1; order[++cnt] = n }
+			if (f == "state")          state[n] = val
+			else if (f == "direction") dir[n] = val
+			else if (f == "number")    num[n] = val
+			else if (f == "state-reason") reason[n] = val
+		}
+		END {
+			sep = ""
+			for (i = 1; i <= cnt; i++) {
+				n = order[i]
+				printf "%s{", sep; sep = ","
+				printf "\"id\":%s", jstr(n)
+				if (state[n] != "")  printf ",\"state\":%s", jstr(state[n])
+				if (dir[n] != "")    printf ",\"direction\":%s", jstr(dir[n])
+				if (num[n] != "")    printf ",\"number\":%s", jstr(num[n])
+				if (reason[n] != "") printf ",\"reason\":%s", jstr(reason[n])
+				printf "}"
+			}
+		}')
+
+	# The start of the active call, so the page can show elapsed time. Keyed by
+	# call id so a hang-up + new call restarts it; cleared when nothing is active.
+	active_id=$(printf '%s\n' "$call_list" | awk '
+		/modem.voice.call\[[0-9]+\]\.state[[:space:]]*:[[:space:]]*active/ {
+			k = $0; sub(/^modem.voice.call\[/, "", k); sub(/\].*/, "", k); print k; exit }')
+
+	if [ -n "$active_id" ]; then
+		stored=$(cat /tmp/ufi-call-active-since 2>/dev/null)
+		sid=${stored%%|*}
+		sepoch=${stored#*|}
+		if [ "$sid" != "$active_id" ] || ! [ "$sepoch" -gt 0 ] 2>/dev/null; then
+			sepoch=$(date +%s)
+			printf '%s|%s\n' "$active_id" "$sepoch" > /tmp/ufi-call-active-since
+		fi
+		call_active_since=$sepoch
+	else
+		rm -f /tmp/ufi-call-active-since
+	fi
+}
+do_calls
+
+if [ "$CALLS_ONLY" = 1 ]; then
+	cat <<EOF
+{
+  "calls": $call_count,
+  "call_list": [$calls_json],
+  "call_active_since": $call_active_since
+}
+EOF
+	exit 0
+fi
 
 # --- modem ---------------------------------------------------------------
 
@@ -70,79 +160,21 @@ fi
 dsp=ok
 dmesg 2>/dev/null | grep -q "failed -110" && dsp=hung
 
-# --- calls ---------------------------------------------------------------
-
-calls=0
-if [ "$modem_state" != unknown ]; then
-	calls=$(timeout 3 mmcli -m any --voice-list-calls 2>/dev/null | grep -c '/Call/')
-fi
-
-# --- SIP registrations ---------------------------------------------------
-
-contacts=$(timeout 8 asterisk -rx "pjsip show contacts" 2>/dev/null)
-
-sip=""
-add_sip() {
-	[ -n "$sip" ] && sip="$sip,"
-	sip="$sip{\"number\":$(json_str "$1"),\"status\":$(json_str "$2"),\"host\":$(json_str "$3")}"
-}
-
-sip_entry() {
-	local num="$1" line st host
-	# `pjsip show contacts` 的数据行形如（asterisk 23 带 "Contact:" 前缀）：
-	#   Contact:  100/sip:100@192.168.1.174:55238;rinstance=d339  ab779a67c1  Avail  136.966
-	# 即 $1="Contact:", $2=联系名(<号码>/sip:...), $3=Hash, $4=Status, $5=RTT。
-	# 用 $1 当联系名会拿到 "Contact:" 导致 ^<号码>/ 永不匹配、恒报 down。
-	line=$(printf '%s\n' "$contacts" | awk -v n="$num" '
-		/\/sip:/ && !/</ {
-			if ($2 !~ "^" n "/") next
-			hostpart = $2
-			sub(/^[^\/]*\//, "", hostpart)
-			sub(/.*@/, "", hostpart)
-			split(hostpart, h, ":")
-			print $4, h[1]
-			exit
-		}')
-	if [ -n "$line" ]; then
-		st=${line%% *}
-		host=${line#* }
-		[ "$host" = "$line" ] && host=""
-	else
-		st=down
-		host=""
-	fi
-	add_sip "$num" "$st" "$host"
-}
-
-phones=$(uci -q show ufivoice 2>/dev/null |
-	sed -n "s/^ufivoice\.[^.=]*\.number='\(.*\)'$/\1/p")
-for num in $phones; do
-	sip_entry "$num"
-done
-
-# --- bridge --------------------------------------------------------------
-
-# pidof matches the executable name only; `pgrep -f voicebridge` also matches any
-# shell whose command line happens to contain the word, which reports "running"
-# on an idle box (seen 2026-11-14 while testing).
-bridge=$(svc_bin voicebridge)
-
 # --- output --------------------------------------------------------------
 
 cat <<EOF
 {
   "ufi_voiced": "$(svc_script ufi-voiced)",
   "imsdcm": "$(svc_script imsdcm)",
-  "asterisk": "$(svc_bin asterisk)",
   "hfp_ag": "$(svc_bin hfp-ag)",
-  "voicebridge": "$bridge",
   "modem_state": "$modem_state",
   "modem_operator": $(json_str "$modem_operator"),
   "modem_signal": $modem_signal,
   "modem_tech": $(json_str "$modem_tech"),
   "ims": "$ims",
   "dsp": "$dsp",
-  "calls": $calls,
-  "sip": [$sip]
+  "calls": $call_count,
+  "call_list": [$calls_json],
+  "call_active_since": $call_active_since
 }
 EOF
