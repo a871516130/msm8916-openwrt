@@ -44,6 +44,38 @@ msgstr "失败原因"
 msgid "Carrier configuration"
 msgstr "运营商配置"
 
+msgid "Network mode"
+msgstr "网络模式"
+
+msgid ""
+"This baseband supports 4G (LTE) and 3G (GSM/UMTS); 5G (NR) is not "
+"supported."
+msgstr "本基带支持 4G（LTE）与 3G（GSM/UMTS）；不支持 5G（NR）。"
+
+msgid "Baseband"
+msgstr "基带"
+
+msgid "auto (carrier default)"
+msgstr "自动（按运营商默认）"
+
+msgid "any (all supported)"
+msgstr "任意（全部支持）"
+
+msgid "2G only (GSM)"
+msgstr "仅 2G（GSM）"
+
+msgid "3G only (WCDMA/UMTS)"
+msgstr "仅 3G（WCDMA/UMTS）"
+
+msgid "4G only (LTE)"
+msgstr "仅 4G（LTE）"
+
+msgid "3G/4G (prefer 4G)"
+msgstr "3G/4G（首选 4G）"
+
+msgid "3G/4G (prefer 3G)"
+msgstr "3G/4G（首选 3G）"
+
 msgid "Own numbers"
 msgstr "本机号码"
 
@@ -235,3 +267,21 @@ msgstr "RSRQ"
 
 msgid "RSSI"
 msgstr "RSSI"
+
+msgid "Airplane mode"
+msgstr "飞行模式"
+
+msgid "On (radio disabled)"
+msgstr "已开启（无线电已禁用）"
+
+msgid "Off"
+msgstr "已关闭"
+
+msgid "Action"
+msgstr "操作"
+
+msgid "Turn on airplane mode"
+msgstr "开启飞行模式"
+
+msgid "Turn off airplane mode"
+msgstr "关闭飞行模式"

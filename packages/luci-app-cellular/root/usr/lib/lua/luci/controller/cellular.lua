@@ -77,6 +77,9 @@ end
 local FIELDS = {
 	{ "modem.generic.current-bands",                  "current_bands" },
 	{ "modem.generic.supported-bands",                "supported_bands" },
+	-- 飞行模式状态：本页用 modem.generic.state（disabled=飞行模式开启）。
+	-- modemmanager 页也展示 state，但这里单独读以驱动本页开关/状态显示。
+	{ "modem.generic.state",                          "modem_state" },
 }
 
 	local function collect_sim()
@@ -417,6 +420,63 @@ function action_status()
 		return
 	end
 
+	-- 网络模式：写 qcom-carrier-autocfg 的 allowed_mode / preferred_mode，
+	-- 重启 autocfg 让 modem 按新 RAT 策略重新 provision。
+	-- allowed_mode: auto(载波表)|any|2g|3g|4g|复合"X|Y"(后者 preferred)。
+	-- preferred 由 allowed_mode 推导：auto→4g 默认；复合取后者；单 RAT→无。
+	if act == "mode" then
+		local am = (luci.http.formvalue("allowed_mode") or ""):gsub("%s+", "")
+		local ok = (am == "auto" or am == "any" or am == "2g" or am == "3g"
+			or am == "4g" or am == "3g|4g" or am == "4g|3g")
+		local pm = ""
+		if ok then
+			if am == "auto" then pm = "4g"
+			elseif am == "3g|4g" then pm = "4g"
+			elseif am == "4g|3g" then pm = "3g"
+			end
+			luci.sys.exec("uci -q set qcom-carrier-autocfg.main.allowed_mode='" .. am .. "'")
+			luci.sys.exec("uci -q set qcom-carrier-autocfg.main.preferred_mode='" .. pm .. "'")
+			luci.sys.exec("uci -q commit qcom-carrier-autocfg")
+			luci.sys.exec("/etc/init.d/qcom-carrier-autocfg restart >/dev/null 2>&1")
+			msg = luci.util.urlencode("网络模式: " .. am
+				.. ((pm ~= "") and (" / 首选 " .. pm) or "") .. "（重新provision中）")
+		else
+			msg = luci.util.urlencode("网络模式失败: 无效的值")
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)
+		return
+	end
+
+	-- 飞行模式：禁用/启用 modem（mmcli --disable / --enable）。
+	-- modem.generic.state 变为 disabled=飞行模式开、enabled=关。
+	-- 开启时同步暂停 modem-bearer-watchdog（/tmp/disable_modem_watchdog，
+	-- watchdog 每轮检查该标记：存在则跳过全部恢复逻辑——接口 re-drive、
+	-- ZOMBIE nudge、stall/keepalive——避免它把故意关闭的 modem 当故障而
+	-- 空转/对抗飞行模式）；关闭时恢复。
+	local WATCHDOG_PAUSE = "/tmp/disable_modem_watchdog"
+	if act == "airplane" then
+		local on = luci.http.formvalue("on")
+		local out = ""
+		local ok = false
+		if on == "1" then
+			out = tostring(luci.sys.exec("mmcli -m " .. DEVICE .. " --disable 2>&1"))
+			ok = out:find("successfully", 1, true) ~= nil
+			if ok then luci.sys.exec("touch " .. WATCHDOG_PAUSE) end
+		elseif on == "0" then
+			out = tostring(luci.sys.exec("mmcli -m " .. DEVICE .. " --enable 2>&1"))
+			ok = out:find("successfully", 1, true) ~= nil
+			if ok then luci.sys.exec("rm -f " .. WATCHDOG_PAUSE) end
+		end
+		if ok then
+			msg = luci.util.urlencode((on == "1") and "飞行模式已开启" or "飞行模式已关闭")
+		else
+			msg = luci.util.urlencode("飞行模式失败: "
+				.. ((out:gsub("%s+$", "") ~= "") and out:gsub("%s+$", "") or "无效的参数"))
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)
+		return
+	end
+
 	-- 先读 SIM：collect() 的 QMI 命令（endpoint hangup）会让 modem 短暂丢失
 	-- SIM 路径，故在 QMI 命令之前抓取，配合 get_sim_ident 内的重试更稳。
 	local sim = collect_sim()
@@ -459,6 +519,16 @@ function action_status()
 		v = v:gsub("%s+$", "")
 		if v ~= "" then d.force_carrier = v end
 	end
+
+	-- 当前网络模式（allowed_mode / preferred_mode），缺省 auto / 4g
+	d.allowed_mode = "auto"
+	local am = luci.sys.exec("uci -q get qcom-carrier-autocfg.main.allowed_mode 2>/dev/null")
+	am = am:gsub("%s+", "")
+	if am ~= "" then d.allowed_mode = am end
+	d.preferred_mode = ""
+	local pm = luci.sys.exec("uci -q get qcom-carrier-autocfg.main.preferred_mode 2>/dev/null")
+	pm = pm:gsub("%s+", "")
+	if pm ~= "" then d.preferred_mode = pm end
 
 	d.msg = luci.util.urldecode(luci.http.formvalue("msg") or "")
 

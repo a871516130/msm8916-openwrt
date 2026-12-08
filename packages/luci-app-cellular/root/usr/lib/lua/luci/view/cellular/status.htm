@@ -112,6 +112,28 @@
                     .. "registration and base-station data were skipped."))
                 .. "</div>"
         end
+        -- 飞行模式：状态显示（modem.generic.state） + 开/关按钮。
+        -- 开启=mmcli --disable（state→disabled），关闭=mmcli --enable。
+        -- 放在页面顶部操作区，方便快速切换。
+        h3(translate("Airplane mode"))
+        tbl()
+        do
+            local am_on = (d.modem_state == "disabled")
+            out[#out + 1] = "<tr><th>" .. esc(translate("Airplane mode")) .. "</th><td>"
+                .. (am_on and esc(translate("On (radio disabled)"))
+                    or esc(translate("Off"))) .. "</td></tr>"
+            out[#out + 1] = "<tr><th>" .. esc(translate("Action")) .. "</th><td>"
+                .. "<form method=\"post\" action=\"\" style=\"display:inline\">"
+                .. "<input type=\"hidden\" name=\"act\" value=\"airplane\" />"
+                .. "<input type=\"hidden\" name=\"on\" value=\""
+                .. ((am_on and "0") or "1") .. "\" />"
+                .. "<button type=\"submit\" class=\"btn primary\">"
+                .. esc(am_on and translate("Turn off airplane mode")
+                    or translate("Turn on airplane mode"))
+                .. "</button></form></td></tr>"
+        end
+        endtbl()
+
         -- 运营商配置(APN)：modemmanager 页只读展示，这里保留为可操作的下拉
         h3(translate("Carrier configuration"))
         tbl()
@@ -131,6 +153,41 @@
             end
             out[#out + 1] = "</select></form></td></tr>"
         end
+        endtbl()
+
+        -- 网络模式（RAT 策略）：写 qcom-carrier-autocfg 的 allowed_mode /
+        -- preferred_mode。allowed=3g 锁定 3G（本板 gsm-umts 基带），4g 锁定
+        -- LTE（仅 4G 基带有效，本板会失败），3g|4g 双 RAT + 首选。
+        h3(translate("Network mode"))
+        tbl()
+        out[#out + 1] = "<tr><th>" .. esc(translate("Network mode")) .. "</th><td>"
+            .. "<form method=\"post\" action=\"\" style=\"display:inline\">"
+            .. "<input type=\"hidden\" name=\"act\" value=\"mode\" />"
+            .. "<select name=\"allowed_mode\" onchange=\"this.form.submit()\">"
+        -- allowed_mode 选项（qcom-carrier-autocfg → network.modem.allowedmode，
+        -- proto 支持 2g/3g/4g/5g/any 及复合 "X|Y"（后者为 preferred）；
+        -- 本页未开放 5g 选项）。复合 "3g|4g"=双模首选4G、"4g|3g"=双模首选3G。
+        local modes = {
+            { "auto",  "auto (carrier default)", "4g" },
+            { "any",   "any (all supported)",    "" },
+            { "2g",    "2G only (GSM)",          "" },
+            { "3g",    "3G only (WCDMA/UMTS)",   "" },
+            { "4g",    "4G only (LTE)",          "" },
+            { "3g|4g", "3G/4G (prefer 4G)",      "4g" },
+            { "4g|3g", "3G/4G (prefer 3G)",      "3g" },
+        }
+        for _, opt in ipairs(modes) do
+            local sel = (d.allowed_mode == opt[1]) and " selected=\"selected\"" or ""
+            out[#out + 1] = "<option value=\"" .. opt[1] .. "\"" .. sel .. ">"
+                .. esc(translate(opt[2])) .. "</option>"
+        end
+        out[#out + 1] = "</select>"
+            .. "</form></td></tr>"
+        -- 说明：本板基带支持 4G/3G，无 5G(NR)
+        out[#out + 1] = "<tr><th>" .. esc(translate("Baseband")) .. "</th><td>"
+            .. esc(translate("This baseband supports 4G (LTE) and 3G (GSM/UMTS); "
+                .. "5G (NR) is not supported."))
+            .. "</td></tr>"
         endtbl()
 
         -- 网络注册/信号质量/QMI 射频层已由 luci-proto-modemmanager 的

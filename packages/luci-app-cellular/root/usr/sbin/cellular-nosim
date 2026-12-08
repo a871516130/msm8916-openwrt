@@ -1,0 +1,75 @@
+#!/bin/sh
+# cellular-nosim: keep the baseband disabled when no SIM is present so the
+# modem does not sit registered on a phantom radio. Every PROBE_EVERY rounds
+# it briefly re-enables the modem so a hot-inserted SIM is picked up without
+# a reboot (set PROBE_EVERY=0 to disable probing).
+#
+# The radio lock is shared with ufi-voice's ims-profile-watch; MM
+# enable/disable is serialised so none of them race.
+
+FLAG=/var/run/cellular-modem-disabled
+LOCK=/var/lock/modem-radio.lock
+PROBE_EVERY=${PROBE_EVERY:-0}
+
+log() { logger -t cellular-nosim "$*"; }
+
+lock_mm() {
+	if [ -x /usr/bin/flock ]; then
+		flock "$LOCK" "$@"
+	else
+		"$@"
+	fi
+}
+
+modem_state() {
+	mmcli -m any --output-keyvalue 2>/dev/null | sed -n 's/^modem\.generic\.state *: *//p' | head -n 1
+}
+
+# wait for ModemManager to publish the modem (max 60s)
+i=0
+while [ "$i" -lt 30 ]; do
+	mmcli -L >/dev/null 2>&1 && break
+	i=$((i + 1))
+	sleep 2
+done
+
+probe=0
+
+while :; do
+	if /usr/sbin/cellular-simstate; then
+		probe=0
+		if [ -f "$FLAG" ]; then
+			if [ -f /tmp/disable_modem_watchdog ]; then
+				log "SIM present but radio deliberately off (airplane mode); not enabling"
+			elif lock_mm mmcli -m any --enable >/dev/null 2>&1; then
+				rm -f "$FLAG"
+				log "SIM present, modem enabled"
+			fi
+		fi
+	else
+		st=$(modem_state)
+		case "$st" in
+		enabled|registered|searching|connecting|failed)
+			if lock_mm mmcli -m any --disable >/dev/null 2>&1; then
+				touch "$FLAG"
+				probe=0
+				log "no SIM, modem disabled (state was $st)"
+			fi
+			;;
+		disabled|"")
+			if [ "$PROBE_EVERY" -gt 0 ] 2>/dev/null; then
+				probe=$((probe + 1))
+				if [ "$probe" -ge "$PROBE_EVERY" ]; then
+					probe=0
+					log "no SIM, probing for hot-inserted SIM"
+					if lock_mm mmcli -m any --enable >/dev/null 2>&1; then
+						sleep 45
+						rm -f /var/run/cellular-simstate
+					fi
+				fi
+			fi
+			;;
+		esac
+	fi
+	sleep 60
+done
