@@ -1,0 +1,180 @@
+#!/bin/sh
+# imei-write-flow - 分步写 IMEI 状态机（竞态安全）。
+# 由 LuCI 的 imei 动作后台启动；页面轮询 /tmp/imei-progress 看每步完成提示。
+#
+# 竞态防护（核心）：
+#   * 每步有严格成功标志（输出/读回含明确 marker），上一步成功才下一步。
+#   * 每步独立 timeout，超时写 error 提示并停止，不盲目继续。
+#   * 写 NV 后必须等 EFS2 GC 提交持久化；但 GC 提交时机不可预测（实测：
+#     等 16s 后复位 modem 会丢写、回退旧值）。所以复位后【读回校验】，
+#     若写被丢则【自动重写重试】（最多 RETRIES 次）——这是关键自愈。
+#   * modem 复位后 DIAG/QMI/AT 被拆除重建，MM 重启后 modem 短暂 failed；
+#     轮询恢复，瞬态失败不算失败。
+#
+# 进度文件格式（页面解析，取最后一行）：
+#   stepN: <doing>        - 正在执行步骤 N
+#   stepN-done: <msg>     - 步骤 N 完成（✅）
+#   error: <reason>       - 某步失败/超时（停止）
+#   done: <msg>           - 全部完成
+#   busy: <pid>           - 已有流程在跑
+PROG=/tmp/imei-progress
+PIDF=/var/run/imei-flow.pid
+TARGET="$1"
+RETRIES=3
+PERSIST_WAIT=25
+
+# 单实例锁：一次只跑一个流程，避免并发写 NV/复位 modem 竞态。
+if [ -e "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then
+	echo "busy: $(cat "$PIDF")" > "$PROG"
+	exit 1
+fi
+echo $$ > "$PIDF"
+trap 'rm -f "$PIDF"' EXIT
+
+set_step() { echo "$1" > "$PROG"; }
+
+# read_nv: 轮询 imei-tool get，直到返回目标或超时（DIAG 复位期间不可用）。
+# 返回 0 且 $GOT == 期望 才算成功。
+read_nv() {
+	expect="$1"; tmo="$2"
+	GOT=""
+	for i in $(seq 1 $((tmo / 5))); do
+		GOT=$(timeout 10 imei-tool get 2>/dev/null | tr -d '\r')
+		[ "$GOT" = "$expect" ] && return 0
+		sleep 5
+	done
+	return 1
+}
+
+# confirm_nv_twice: 回读【二次确认】——连续两次独立的 imei-tool get 都等于
+# 期望值才算成功。用于"无法预估"的时机（EFS2 GC 提交、modem 复位后 NV 重建），
+# 要求两次一致才进入下一步，避免单次读回的竞态误判。
+confirm_nv_twice() {
+	expect="$1"; tmo="$2"
+	GOT=""
+	for i in $(seq 1 $((tmo / 6))); do
+		G1=$(timeout 10 imei-tool get 2>/dev/null | tr -d '\r')
+		sleep 2
+		G2=$(timeout 10 imei-tool get 2>/dev/null | tr -d '\r')
+		if [ "$G1" = "$expect" ] && [ "$G2" = "$expect" ]; then
+			GOT="$G1"
+			return 0
+		fi
+		GOT="$G2"
+		sleep 4
+	done
+	return 1
+}
+
+[ -n "$TARGET" ] || { set_step "error: 缺少 IMEI"; exit 1; }
+case "$TARGET" in
+	[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+	*) set_step "error: IMEI 必须为 15 位数字"; exit 1 ;;
+esac
+
+# ============ 写入 + 持久化 + 复位 + 复位后读回自愈（循环） ============
+OK=""
+for attempt in $(seq 1 "$RETRIES"); do
+	set_step "step1: [第${attempt}/${RETRIES}次] 写入 NV 550 (IMEI=$TARGET)..."
+	OUT=$(timeout 60 imei-tool set "$TARGET" 2>&1)
+	RC=$?
+	if ! echo "$OUT" | grep -qF "IMEI written and persisted"; then
+		# 防假超时：set 可能只是慢（GC 未及时提交），超时后先回读二次
+		# 确认；若值已写入则视为成功（慢但完成），仅回读也失败才是真失败。
+		set_step "step1: set 未即时确认(rc=$RC)，回读二次确认是否已写入..."
+		if confirm_nv_twice "$TARGET" 15; then
+			set_step "step1-warn: ⚠️ set 慢但已写入(回读=$GOT)，继续"
+		else
+			set_step "error: 步骤1 写入失败(第${attempt}次): $(echo "$OUT" | tail -1 | tr -d '\r')"
+			exit 1
+		fi
+	fi
+	set_step "step2: ✅ 写入成功，读回确认..."
+	if ! read_nv "$TARGET" 15; then
+		set_step "error: 步骤2 读回失败(第${attempt}次): get=$GOT"
+		exit 1
+	fi
+	set_step "step2-done: ✅ NV 读回 = $GOT"
+
+	# 等待 EFS2 GC 提交持久化（写后必须等；GC 时机不可测，多等）。
+	set_step "step3: 等待 NV 持久化 (EFS2 GC 提交, 约${PERSIST_WAIT}s)..."
+	sleep "$PERSIST_WAIT"
+	# 回读二次确认：连续两次一致才认为 NV 已稳定（防 GC 未提交）。
+	if ! confirm_nv_twice "$TARGET" 30; then
+		set_step "error: 步骤3 持久化校验失败(第${attempt}次): get=$GOT"
+		exit 1
+	fi
+	set_step "step3-done: ✅ NV 持久化二次确认 = $GOT"
+
+	# 复位 modem：重启 MM（重读 IMEI）+ 软复位（清 failed，重新注册）。
+	set_step "step4: 重启 ModemManager..."
+	timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
+	set_step "step4: 软复位 modem (remoteproc0)..."
+	sleep 4
+	timeout 5 sh -c 'echo stop > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
+	sleep 4
+	timeout 5 sh -c 'echo start > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
+
+	# 复位后读回校验：写是否撑过复位（关键，防 GC 未提交导致丢写）。
+	# 回读二次确认：连续两次一致才算写存活，避免复位后 NV 重建的单次误判。
+	set_step "step5: 复位后校验 IMEI 是否存活 (等待 modem 起来)..."
+	if confirm_nv_twice "$TARGET" 60; then
+		set_step "step5-done: ✅ IMEI 在 modem 复位后仍为 $GOT（持久化二次确认）"
+		OK="1"
+		break
+	fi
+	set_step "step5-warn: ⚠️ 第${attempt}次复位后 IMEI 回退为 $GOT（写被 GC 丢失），重试..."
+done
+
+if [ -z "$OK" ]; then
+	set_step "error: 经 ${RETRIES} 次尝试，IMEI 未能在 modem 复位后持久化 (最后 get=$GOT)"
+	exit 1
+fi
+
+# ============ 注册 + 最终验证 ============
+# 等待网络注册：MM 重启后 modem 短暂 failed，轮询直到 registered 且 IMEI 对上。
+# 二次确认：连续两次轮询都 registered 且 IMEI==目标 才成功（防瞬态误判）。
+set_step "step6: 等待网络注册 (轮询 mmcli, 上限180s)..."
+REG_OK=""
+STATE=""; IM=""
+PREV_REG=""
+for i in $(seq 1 36); do
+	sleep 5
+	STATE=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*state: *\([^ ]*\).*/\1/p' | head -1)
+	IM=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*imei: *\([0-9]*\).*/\1/p' | head -1)
+	# 连续两次 registered+匹配 才确认注册完成。
+	if [ "$STATE" = "registered" ] && [ "$IM" = "$TARGET" ]; then
+		if [ "$PREV_REG" = "1" ]; then
+			REG_OK="1"
+			break
+		fi
+		PREV_REG="1"
+	else
+		PREV_REG=""
+	fi
+done
+if [ -z "$REG_OK" ]; then
+	set_step "error: 步骤6 等待注册超时(180s) - 最后 state=$STATE, mmcli_imei=$IM"
+	exit 1
+fi
+set_step "step6-done: ✅ 网络已注册(二次确认), mmcli IMEI=$IM"
+
+# 工具内最终验证（NV == QMI，权威确认）。二次确认：连续两次 verify OK。
+set_step "step7: 工具最终验证 (NV/QMI 一致, 二次确认)..."
+V_OK=""
+for i in 1 2 3; do
+	V=$(timeout 45 imei-tool verify 2>&1)
+	if echo "$V" | grep -qF "RESULT: OK"; then
+		V_OK="1"
+		sleep 2
+		V2=$(timeout 45 imei-tool verify 2>&1)
+		if echo "$V2" | grep -qF "RESULT: OK"; then
+			set_step "done: ✅ IMEI $TARGET 写入并生效，网络已注册，NV/QMI 一致(二次确认)"
+			exit 0
+		fi
+	else
+		sleep 5
+	fi
+done
+set_step "error: 步骤7 最终验证失败: $(echo "$V" | grep '^RESULT:' | head -1 | tr -d '\r')"
+exit 1

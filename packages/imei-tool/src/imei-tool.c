@@ -268,7 +268,9 @@ static int qmi_get_imei(char *out, size_t outsz)
 	char *p;
 	int found = 0;
 
-	fp = popen("qmicli -d /dev/wwan0qmi0 -p --dms-get-ids 2>&1", "r");
+	/* `timeout` guards against qmicli hanging (QMI proxy contention with
+	 * ModemManager), which would otherwise block `verify` forever. */
+	fp = popen("timeout 10 qmicli -d /dev/wwan0qmi0 -p --dms-get-ids 2>&1", "r");
 	if (!fp)
 		return -1;
 	while (fgets(line, sizeof(line), fp)) {
@@ -343,24 +345,65 @@ static int cmd_set(const char *imei)
 	return 0;
 }
 
+/*
+ * Verify the IMEI write end-to-end across the two independent channels that
+ * are reliable and bounded: NV 550 (DIAG, the authoritative store) and the
+ * QMI-reported IMEI (what the firmware reports).  Both are wrapped so they
+ * cannot hang (qmicli has a `timeout`, NV reads are bounded by the kernel
+ * poll).  This is the tool-internal success flag for a write; the caller
+ * (imei-write-flow) additionally checks mmcli registration state, which is
+ * what the LuCI page displays, after the modem re-attaches.
+ */
+#define VERIFY_TRIES		10
+#define VERIFY_SLEEP_SEC	3
+
 static int cmd_verify(void)
 {
 	struct nv_item item;
 	char nv[IMEI_DIGITS + 1];
 	char qmi[IMEI_DIGITS + 4];
+	int nv_ok = 0, qmi_ok = 0;
+	int try;
 
-	if (nv_read(NV_ITEM, &item) < 0)
-		return 1;
-	if (item.status != 0 || imei_decode(item.data, nv) < 0) {
-		printf("%s: no IMEI stored\n", NV_ITEM_DESC);
+	/* NV 550 read: retry while DIAG is torn down during a reset. */
+	for (try = 0; try < VERIFY_TRIES; try++) {
+		if (nv_read(NV_ITEM, &item) == 0)
+			break;
+		sleep(VERIFY_SLEEP_SEC);
+	}
+	if (try >= VERIFY_TRIES || item.status != 0 ||
+	    imei_decode(item.data, nv) < 0) {
+		printf("%s: no IMEI stored (DIAG unavailable)\n", NV_ITEM_DESC);
 		return 1;
 	}
 	printf("NV 550: %s\n", nv);
-	if (qmi_get_imei(qmi, sizeof(qmi)) == 0)
+	nv_ok = 1;
+
+	/* QMI-reported IMEI: retry while the modem is coming back up. */
+	for (try = 0; try < VERIFY_TRIES; try++) {
+		if (qmi_get_imei(qmi, sizeof(qmi)) == 0)
+			break;
+		sleep(VERIFY_SLEEP_SEC);
+	}
+	if (try < VERIFY_TRIES) {
 		printf("QMI:    %s", qmi);
-	else
+		qmi_ok = 1;
+	} else {
 		printf("QMI:    (unavailable)\n");
-	return 0;
+	}
+
+	/* Tool-internal success flag: NV == QMI == written IMEI. */
+	printf("RESULT: ");
+	if (nv_ok && qmi_ok && strcmp(nv, qmi) == 0) {
+		printf("OK - IMEI %s matches NV and QMI\n", nv);
+		return 0;
+	}
+	printf("INCOMPLETE - ");
+	if (!qmi_ok) printf("QMI unavailable; ");
+	if (qmi_ok && strcmp(nv, qmi) != 0)
+		printf("NV/QMI mismatch; ");
+	printf("NV=%s\n", nv);
+	return 1;
 }
 
 static void usage(const char *prog)

@@ -333,7 +333,48 @@
         .. esc(translate("The IMEI is written to NV item 550 and persisted. Writing takes a few seconds."))
         .. "</span></form>"
 
+    -- IMEI 写入进度显示（页面 JS 轮询 cellular_imei_progress 端点，
+    -- imei-write-flow 每步写一条到 /tmp/imei-progress）。
+    out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Write progress")) .. "</label>"
+        .. "<span id=\"imei-progress\" class=\"imei-progress\">"
+        .. esc(translate("(idle - start a write to see each step)")) .. "</span></div>"
+
     write("<div class=\"mmm-page\">" .. table.concat(out) .. "</div>")
 -%>
+
+<script type="text/javascript">
+//<![CDATA[
+(function() {
+    var box = document.getElementById("imei-progress");
+    if (!box) return;
+    var progUrl = "<%=luci.dispatcher.build_url("admin", "status", "cellular_imei_progress")%>";
+    var timer = null;
+    var last = "";
+    function poll() {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", progUrl, true);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState != 4) return;
+            var txt = (xhr.responseText || "").replace(/^\s+|\s+$/g, "");
+            if (!txt || txt === "idle") {
+                box.textContent = "<%:idle - start a write to see each step%>";
+                if (timer) { clearInterval(timer); timer = null; }
+                return;
+            }
+            box.textContent = txt;
+            // 到终态（done/error）即停止轮询。
+            if (txt.indexOf("done:") === 0 || txt.indexOf("error:") === 0 ||
+                txt.indexOf("busy:") === 0) {
+                if (timer) { clearInterval(timer); timer = null; }
+            }
+        };
+        xhr.send();
+    }
+    // 页面加载后轮询 3s 一次；有活动进度则持续，到终态停止。
+    timer = setInterval(poll, 3000);
+    poll();
+})();
+//]]>
+</script>
 
 <%+footer%>

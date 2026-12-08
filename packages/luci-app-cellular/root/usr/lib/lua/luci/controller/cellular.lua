@@ -14,6 +14,24 @@ function index()
 	-- 标题由 _() 提供，经 po/zh_Hans 译为"蜂窝网络"
 	entry({"admin", "status", "cellular"}, call("action_status"),
 	      _("Cellular Network (Advanced)"), 10)
+	-- IMEI 写入进度端点：页面 JS 轮询 /tmp/imei-progress（imei-write-flow
+	-- 每步写一条），显示"修改 IMEI"的逐步完成提示，避免竞态假死。
+	entry({"admin", "status", "cellular_imei_progress"},
+	      call("action_imei_progress"), nil, 11)
+end
+
+-- 读取 IMEI 写入流程进度（imei-write-flow 写入 /tmp/imei-progress）。
+-- 纯文本返回，供页面 XHR 轮询；无进度时返回 "idle"。
+function action_imei_progress()
+	luci.http.prepare_content("text/plain; charset=utf-8")
+	local f = io.open("/tmp/imei-progress", "r")
+	if not f then
+		luci.http.write("idle")
+		return
+	end
+	local d = f:read("*a")
+	f:close()
+	luci.http.write(d and d:gsub("%s+$", "") or "idle")
 end
 
 -- modem 设备名：与 luci-proto-modemmanager(modemstatus.lua)、
@@ -57,21 +75,9 @@ end
 -- QMI_FAILED: 一旦某次探测失败（端口阻塞/争用），后续探测直接跳过
 -- （用缓存/-- 兜底），避免页面因多个 qmicli 调用串行超时而假死。
 
--- 改 IMEI（NV 550）后必须让 modem 重新注册网络 + 让 ModemManager 重读
--- IMEI，否则：(a) 已注册会话仍用旧 IMEI 上报；(b) mmcli/LuCI 仍显示
--- MM 缓存的旧 IMEI。正确做法（已在设备验证）：
---   1. 重启 ModemManager 服务 -> MM 重新扫描、重读 NV 550 IMEI；
---   2. 软复位 modem（remoteproc0）-> 清 MM 重启后的 failed 状态，
---      modem 用新 IMEI 重新注册网络。
--- 注意：写 IMEI 后必须等 NV 提交持久化（imei-tool 内部 sleep 6s 等 GC，
--- 再额外延迟）才能复位 modem，否则提交中断、写入丢失。此函数只负责
--- re-attach（调用方须确保 NV 已持久化），异步执行不阻塞页面。
-local function reattach_modem()
-	os.execute("( /etc/init.d/modemmanager restart 2>/dev/null; " ..
-		"sleep 5; echo stop > /sys/class/remoteproc/remoteproc0/state 2>/dev/null; " ..
-		"sleep 4; echo start > /sys/class/remoteproc/remoteproc0/state 2>/dev/null ) > /dev/null 2>&1 &")
-	return true
-end
+-- 改 IMEI（NV 550）后的 re-attach 由 /usr/sbin/imei-write-flow 分步完成
+-- （写 -> 持久化 -> 重启 MM + 复位 modem -> 复位后读回自愈 -> 注册 -> 验证），
+-- 每步写 /tmp/imei-progress 供页面轮询。这里不再内联 re-attach，避免页面阻塞。
 
 local qmi_failed = false
 local function qmicli_retry(cmd, tries)
@@ -409,18 +415,11 @@ function action_status()
 	if act == "imei" then
 		local imei = luci.http.formvalue("imei")
 		if imei and imei:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then
-			local out = luci.sys.exec("%s set %s 2>&1" % { IMEI_TOOL, imei })
-			local msg_body = out:gsub("%s+$", "")
-			-- 写入成功（含 "IMEI written and persisted"）才触发 re-attach。
-			-- imei-tool set 内部已 sleep 6s 等 EFS2 GC 提交 NV；此处再延迟
-			-- 数秒确保持久化，然后异步重启 MM + 复位 modem 让新 IMEI 生效。
-			if msg_body:find("IMEI written and persisted", 1, true) then
-				msg_body = msg_body .. " ; 等待NV持久化..."
-				luci.sys.exec("sleep 8")  -- 确保 NV 提交落盘
-				reattach_modem()
-				msg_body = msg_body .. " 已触发重新注册(MM重启+modem复位)，约30s后页面显示新IMEI"
-			end
-			msg = luci.util.urlencode("写入IMEI: " .. msg_body)
+			-- 启动分步写流程（imei-write-flow）：异步、每步成功标志、
+			-- 上一步成功才下一步、超时即提示、modem 复位后读回自愈防丢写。
+			-- 立即返回，页面 JS 轮询 cellular_imei_progress 显示每步进度。
+			luci.sys.exec("/usr/sbin/imei-write-flow %s >/dev/null 2>&1 &" % imei)
+			msg = luci.util.urlencode("IMEI 写入已启动(后台分步执行)，页面下方将逐步显示每步完成状态")
 		else
 			msg = luci.util.urlencode("写入IMEI失败: IMEI 必须为 15 位数字")
 		end
