@@ -124,7 +124,13 @@ static int nv_transact(uint8_t cmd_byte, uint16_t item,
 			NV_ITEM_DESC, cmd_byte, n);
 		return -1;
 	}
-	if (resp[0] != (cmd_byte ^ 1)) {
+	/*
+	 * This modem firmware replies with resp[0] == cmd (the same command
+	 * byte, not cmd^1).  Accept both the standard DIAG convention (cmd^1)
+	 * and this platform's echo-the-command response so the NV read/write
+	 * works on the MF32.
+	 */
+	if (resp[0] != cmd_byte && resp[0] != (cmd_byte ^ 1)) {
 		fprintf(stderr, "%s: bad reply cmd 0x%02x\n",
 			NV_ITEM_DESC, resp[0]);
 		return -1;
