@@ -125,6 +125,13 @@
 - **2026-12-09 重打（luci-app-cellular r9）**：含 LuCI 备份/还原功能 + `imei-write-flow` step6 增强（240s、回读二次确认、如实列出可能原因）。新包 `sha256 3e47e2f16f8f962ccb34317a5f3bc5dbf40db1fe77fff1ade61cafb44b1f0f19`，包内 system.img sha256 `6c967ae4675d5a6f9ad6b31ea712fc40afbec4ca2fff66aecc9b25eccc9ffeab`（sha256sums 12 项全 OK）。已核对：镜像内 `cellular.lua`(27247B)/`status.htm`/`imei-write-flow`(9225B) 与源码字节一致；新增中文条目已编入 `cellular.zh-cn.lmo`(3168B)。
 - **2026-12-09 IMEI 写入流程复测（通过）**：在设备上部署进镜像的新版流程(9225B)，跑完整循环：基线三源一致(`868408030580001`, verify OK) → 写入测试值 `868408030580779` → `done: ✅ ... 网络已注册，NV/QMI 一致(二次确认)`，阶段验证 NV550=QMI=mmcli=`868408030580779`、verify OK、mmcli.state=registered → 按备份文件解析出的原值还原 → 同样 `done: ✅` → 最终三源回落到 `868408030580001`、verify OK。两轮均 rc=0、无残留进程。注册状态随时间波动（step6 二次确认时 registered，随后又变 enabled/registration-denied），与"eSIM 未激活"一致，属预期。
 - **2026-12-09 踩坑（Lua 模式，重要）**：Lua 模式中**裸 `-` 不是字面量**，而是"最短匹配"修饰符 —— `"imei-write"` 作为模式匹配不到字符串 `"imei-write-flow ..."`（实测 `find` 返回 nil），必须写成 `imei%-write%-flow`。写正则/模式时凡含连字符的字面量一律用 `%-` 转义，或改用 `find(s, p, 1, true)` 纯文本匹配。
+- **2026-12-09（二）用户反馈重设计 IMEI 备份/还原**：用户指出"2 个备份按钮多余，只留 1 个；备份直接打包 NV 文件下载；恢复直接恢复文件；写入进度末尾要显示 3 处验证结果"。已重做：
+  - **备份 = 打包 NV 分区**：`make_nv_backup` 用 dd 导出 `fsg/modemst1/modemst2`（各 1.5MB，NV 550 所在，与 rmtfs EFS 同步集合一致）成 tar.gz，内含 `manifest.txt`（每文件 sha256+字节数 + 备份时 `imei=` + `created_utc=`）。下载走 `cellular_imei_backup` 端点（GET，`?act=regen` 强制生成新鲜归档，`Content-Disposition` 另存，分块流式 64KB）。归档存 `/root/imei-backups/`，只留 5 份。页面**单个**"下载 NV 分区备份"按钮。
+  - **还原 = 直接写回分区**：multipart 字段 `backup` 上传，先校验 gzip magic（`1f 8b`，非法即拦），交新脚本 `/usr/sbin/imei-nv-restore.sh` 后台执行。step1 校验 manifest（大小 1572864 + sha256 与清单一致，任一不符即 `error` 拦截、不写 NV）；step2 停 ModemManager + 停 modem + **停 rmtfs**（rmtfs 是 procd 托管带 respawn，`killall` 会 5s 后自动重启覆盖写回，必须 `/etc/init.d/rmtfs stop` 干净停）；step3 `dd conv=fsync` 写回三分区；step5 重启 rmtfs + MM + 软复位 modem；step6 等 modem 起来读 NV550/QMI/mmcli 三处，一致即 `done`。
+  - **imei-write-flow step7**：最终验证从 NV/QMI 两处改为 **NV550+QMI+mmcli 三处一致**（二次确认），`done` 行列出三处观测值。
+  - **页面**：备份/还原区改为单备份+单还原按钮，提示显示"最新备份：<归档名>（IMEI <xxx>）"；新增 po 条目（下载 NV 分区备份/还原 NV 备份/两段提示），补 `Cellular Network` 标题与去括号的 `idle - ...` 空闲文案（此二串此前漏翻显示英文）。
+  - **设备端到端测试全通过**：①备份端点桩测试生成正确 gzip 归档（manifest 三处 sha256 一致、imei=868408030580001）；②非法归档拦截（非 tar.gz / 缺 manifest / 大小不符 三种均 `error` 且 NV 未动）；③写测试值 `868408030580779` → `done: ✅ ... 验证: NV550=QMI=mmcli=868408030580779（三处一致, 二次确认）`；④恢复备份 → `done: ✅ NV 已恢复；验证: NV550=QMI=mmcli=868408030580001（三处一致）`，rmtfs 重启、modem running、无残留进程、mmcli state=registered。⑤页面 `setlanguage("zh-cn")` 桩渲染全中文，单备份+单还原按钮正确。
+  - 构建 r11（含以上），重打包刷机包（见下方）；提交 openwrt `3a9323b`、父 `4b62001`（i18n 修复另提交 `74c49a4`/`9b4621f`）。
 
 ## 2026-11-21 会话摘要（历史）
 
