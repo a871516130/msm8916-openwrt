@@ -137,6 +137,7 @@
   - 写入前校验：原只有"恰好 15 位数字"（控制器 `%d{15}` + flow `case [0-9]{15}`），**无 Luhn 校验位检查**。用户确认加 Luhn → 控制器新增 `luhn_ok()`（Lua），flow 加 `luhn_ok`（awk），均：从最右校验位（不翻倍）起、右数第 2/4/6...位翻倍（>=10 减 9）、求和 mod 10 == 0。`act=="imei"` 改为 `15位数字 AND luhn_ok`，失败提示"IMEI 必须为 15 位数字，且第 15 位校验位(Luhn)需合法"。
   - 单元测试：Lua/awk 两版对 `868408030580779`/`868408030580001`/`490154203237518` 均合法（Python 复核，手算易错——两个设备 IMEI 均满足 Luhn），校验位差 1（`...772`）均拦截。设备实测：非法/14 位均 `error` 退出码 1、NV 未被动（仍 `868408030580001`）。
   - 提交 openwrt `17a5709`、父 `823cb6d`（另含 placeholder 改动）。
+  - 构建 r12，重打包刷机包 `/tmp/opencode/mf32lt-flash-final.tar.gz`（183,611,634 B，sha256 `4e4ca3b6679966a3ca291c070837615d87469dc2bf888eacad5ac88b0a7e7b9b`，包内 system.img sha256 `a45c37c04e29365d989c550bd4f23b8dfc6dd0879aee4e6442bfc473274cf024`，sha256sums 12 项全 OK）；镜像内 controller/flow 含 luhn_ok、status.htm 无测试值、lmo 含"输入 15 位 IMEI"。
 
 ## 2026-11-21 会话摘要（历史）
 
