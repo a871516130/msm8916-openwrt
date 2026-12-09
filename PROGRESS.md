@@ -1,5 +1,75 @@
 # MF32LT 移植进度记录
 
+## 2026-12-09 会话（4）：r18 —— 上游挑取（Wi-Fi/build.sh/内核修复/flash.sh）+ mf32lt 开机按键进 recovery
+
+### 上游特性挑取（只动我们用到的）
+- 策略：**特性挑取，不 `git merge`**（盲合并会在 ~25-30 个文件冲突，全是我们的 MF32LT 定制）。
+  上游浅克隆 `/tmp/opencode/upstream-msm8916`（HEAD `522a834` = PR #202，落后 ~100+ 提交）。
+- **Wi-Fi（wcn36xx）**：`451` 替换为上游 MFP/WPA3 v2；新增 `470-477` 八个补丁
+  （tx-pwr-ctrl 闭环参数 / AP 组密钥留软件侧 / RX 解密标志仅在已解密时设置 /
+  HAL 消息长度校验 / platform 取资源补 smem 引用 / 错误路径释放 / 不强制 IRQ 触发类型 /
+  移除时不再等死固件）。
+- **build.sh**：3-way 后与上游**逐字节一致**（1556 行，`bash -n` 通过）：
+  `sync_project_packages()`（每次构建重同步 `packages/`→`package/msm8916`）+
+  `select_package_symbols()`（CONFIG_PACKAGE 符号选择）。
+- **flash.sh #173**：`backup_belongs_to_this_unit()` 把 `saved/modemst1.bin`、`saved/sec.bin`
+  与设备实时读回的**逐字节 `cmp`**；`RADIO_RESTORE_MARKER`（`saved/.restore-in-progress`）
+  记录上次还原被中断；不匹配的备份**移开**（`saved.other-unit-<id>.<ts>`）不删。
+- **无序列号可用**：`edl getstorageinfo` 只返回 `prod_name`（eMMC 芯片型号，每台一样）；
+  故归属靠 modemst1/sec 分区内容（每台唯一的 NV/校准数据），比序列号更可靠。
+- **内核修复**：`880`（net_sched act_mirred 守卫 l3 pull）、`881`（net: ifb 不拉未压入的
+  mac header）——防御 `skb_under_panic` 崩溃。纯新增零冲突，需清内核 build_dir 重编。
+- **跳过**（用不到）：LCD/DRM/lcd-dashboard、打印栈、俄语、uz801v3 7.4M GPT、
+  Makefile 默认包、leds.sh。
+- **ufi-voice 不动**：`files/imsdcm` 我们已与上游**完全相同**（VoLTE IMS PDN QMI 770 over
+  QRTR 已在固件里）；`qcom-carrier-autocfg` 共享包也含 `china/cmcc/.../volte_co` 等
+  VoLTE MCFG → **VoLTE 基础设施已就位，可用**。
+
+### mf32lt 开机按电源键进 recovery（原版方案回归）
+- 原版方案：MF32LT 的 **GPIO34 在出厂固件里叫 `key_freset`**（dts 补丁注释实证），
+  Qualcomm 标准 recovery 键方案 = 开机按住 → 报 `KEY_VOLUMEUP` → aboot 进 recovery。
+- 我们 dts 把它改成了 `KEY_POWER`（短按 LCD / 双击重启 / 长按关机），
+  但 `generate_firmware.sh` 的按板 recovery 键自动检测**只有** `mifib-v12/mf800b`（GPIO102），
+  mf32lt 不在列表 → 我们出货的 aboot **从未编入 `RECOVERY_KEY_GPIO`** → 该功能丢失。
+- 改动：`case "$FW_NAME" in *mf32lt*) _auto_gpio=34; _auto_low=1 ;; esac`。
+- **上机验证前提**：`/sys/kernel/debug/gpio` 读得 `gpio34 : in high func0 2mA pull up`
+  → 空闲高 + 上拉 + active-low → 未按时读高（不触发），仅按住时读低。
+- lk2nd 补丁 001 语义：`gpio_tlmm_config(..., GPIO_INPUT, GPIO_PULL_UP, ...)` +
+  `udelay(10000)` 等配置生效 + active-low 时 `!gpio_status()` 才判为按下 → 发 `KEY_VOLUMEUP`。
+- 与用户态电源键**不冲突**：recovery 键只在 lk2nd 开机采样，用户态仍走 `rc.button/power`。
+- **回退办法**：若开机发现每次进 rec（引脚读取与预期相反），把 `RECOVERY_KEY_ACTIVE_LOW=0`
+  重编即可。
+
+### r18 构建与校验
+- 0 错误、0 补丁失败、无 `.rej`；system.img 78,328,177 B（r17 为 78,328,097）。
+- `wcn36xx.ko`（内核 6.12.112）重编通过；470 的 `tx_pwr_ctrl`/`enable_close_loop`、
+  471 的 GTK 组密钥软件侧符号在位；451 已应用。
+- firmware.zip 单独重建（`make world` 已过该步，r18 的 zip 建于改动之前）：
+  删缓存 `emmc_appsboot.mbn` → 源从 `dl/msm8916-firmware/lk2nd` 干净缓存重拷 →
+  两补丁干净应用 → `DEFINES += RECOVERY_KEY_GPIO=34 / RECOVERY_KEY_ACTIVE_LOW=1 /
+  BOOT_FAILOVER_COUNT=3` 注入 `project/lk1st-msm8916.mk`，stamp 变 `gpio=34 active_low=1`；
+  新 aboot 含 `recovery key pressed` 字符串（zip 内 `aboot.mbn` 同样含）。
+- **手动跑 `generate_firmware.sh` 的坑**：它找 `$STAGING_DIR/../toolchain-*`（=
+  `openwrt/toolchain-*`，不存在），真实位置是
+  `staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl`；不设 `STAGING_DIR`、
+  直接把该 `bin` 加进 `PATH` 即可（走 L82 默认名 `aarch64-openwrt-linux-gcc`）。
+- **脚本结构坑**：`if [ ! -f .../emmc_appsboot.mbn ]`（L192）把**整个** lk2nd 构建块
+  （含按板 key 选择、stamp 检测）都包进去了 → mbn 存在时整块跳过，块内的 stamp 变更检测
+  **永不触发**。换板/换 key 必须**手动删 mbn** 强制重跑（L148 每次都会从干净缓存重拷源，
+  不会重复打补丁，`patch --forward` 安全）。
+
+### r18 交付包
+- `/tmp/opencode/mf32lt-flash-final.tar.gz`，183MB，
+  sha256 `948f9a37f4d88786dabaf7193a21d96f70099da86311cddeaf686819b0750c69`。
+- 15 项；包内 firmware.zip = 新版（`a0eb6f9a…`），flash.sh #173 在位
+  （`backup_belongs_to_this_unit` ×2、`RADIO_RESTORE_MARKER` ×4）。
+- **recovery 键要刷进 firmware.zip（= 重刷 aboot）才生效**；aboot 是唯一可能砖引导链的写。
+
+### 提交
+- overlay 真源 `1fc64c9`（17 文件，+704/−57）。
+- **openwrt 树不提交**：`target/linux/msm89xx/` 在树里 0 个跟踪文件（build.sh 从 overlay 注入），
+  `openwrt/` 在 overlay 里也不纳入；树另有 74+ 条在途改动。真源全在 overlay。
+
 ## 2026-12-09 会话（3）：重启到 EDL/Recovery 页中文（r16）+ 发现 packages/ 漂移
 
 ### 重启到 EDL / Recovery 页汉化（r16）
