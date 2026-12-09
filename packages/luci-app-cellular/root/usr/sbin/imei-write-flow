@@ -175,15 +175,18 @@ if [ -z "$REG_OK" ]; then
 	if printf "%s" "$VOUT" | grep -q "RESULT: OK - IMEI $TARGET"; then
 		WRITTEN="（IMEI 已写入并 NV/QMI 一致，仅网络注册未完成）"
 	fi
-	# 区分运营商侧拒绝：mmcli 的 network rejection + qmicli 的 registration state。
+	# 区分网络侧拒绝：mmcli 的 network rejection + qmicli 的 registration state。
+	# 如实列出观测值与多种常见原因，不武断归因（eSIM 未激活、弱信号、
+	# 网络侧限制都会表现为同样的 registration-denied）。
 	REJ=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*network rejection access technology: *\([^ ]*\).*/\1/p' | head -1)
 	RSTATE=$(timeout 10 qmicli -p -d /dev/wwan0qmi0 --nas-get-serving-system 2>/dev/null \
 		| sed -n "s/.*Registration state: *'\([^']*\)'.*/\1/p" | head -1)
+	OP=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*operator id: *\([0-9]*\).*/\1/p' | head -1)
 	if [ -n "$REJ" ] || [ "$RSTATE" = "registration-denied" ]; then
-		set_step "error: 步骤6 网络注册超时(240s+回读确认) - 运营商侧拒绝注册(拒绝频段=$REJ, qmi=$RSTATE)。$WRITTEN 原因常为短时间内多次写 IMEI/复位触发的运营商短时限制，静置数分钟通常自行恢复，请稍后在本页刷新查看。"
+		set_step "error: 步骤6 网络注册超时(240s+回读确认) - 网络拒绝注册(拒绝频段=$REJ, qmi=$RSTATE, 运营商=$OP)。$WRITTEN 可能原因: SIM/eSIM 未激活或无服务、信号弱或小区不可用、短时间内多次写入触发网络侧限制。请在本页查看信号/运营商后稍后重试。"
 		exit 1
 	fi
-	set_step "error: 步骤6 等待注册超时(240s+回读确认) - 最后 state=$STATE, mmcli_imei=$IM, qmi=$RSTATE。$WRITTEN 可稍后在本页刷新查看注册状态。"
+	set_step "error: 步骤6 等待注册超时(240s+回读确认) - 最后 state=$STATE, mmcli_imei=$IM, qmi=$RSTATE, 运营商=$OP。$WRITTEN 可稍后在本页刷新查看注册状态。"
 	exit 1
 fi
 set_step "step6-done: ✅ 网络已注册(二次确认), mmcli IMEI=$IM"

@@ -18,6 +18,10 @@ function index()
 	-- 每步写一条），显示"修改 IMEI"的逐步完成提示，避免竞态假死。
 	entry({"admin", "status", "cellular_imei_progress"},
 	      call("action_imei_progress"), nil, 11)
+	-- IMEI 备份下载端点：直接返回备份文件（Content-Disposition 另存）。
+	-- act=regen 时重新生成备份再下载。
+	entry({"admin", "status", "cellular_imei_backup"},
+	      call("action_imei_backup"), nil, 11)
 end
 
 -- 读取 IMEI 写入流程进度（imei-write-flow 写入 /tmp/imei-progress）。
@@ -67,6 +71,109 @@ local function kvparse(out)
 		if k then t[k] = v end
 	end
 	return t
+end
+
+-- IMEI 备份 / 还原。
+-- 备份文件是纯文本 key=value（便于人读、便于校验），落在 /root/imei-backups/
+-- （掉电不丢）。"下载备份"走 cellular_imei_backup 端点直接另存文件；
+-- "上传还原"用 multipart 文件字段 backup 提交，解析出 15 位 IMEI 后交给
+-- imei-write-flow 后台分步写入（与"写入 IMEI"同一路径），进度由
+-- cellular_imei_progress 端点显示。
+-- 取值取三处真实来源交叉记录：NV 550（imei-tool，写入目标/持久化源）、
+-- QMI DMS（imei-tool verify）、mmcli（ModemManager 权威源）。
+local IMEI_BACKUP_DIR = "/root/imei-backups"
+local IMEI_BACKUP_LATEST = IMEI_BACKUP_DIR .. "/latest.txt"
+local IMEI_BACKUP_KEEP = 5
+
+-- 生成备份文件。返回 { ok=bool, path=, err= }；失败时 err 为原因。
+local function make_imei_backup()
+	local nv = (run(IMEI_TOOL .. " verify 2>&1") or ""):match("NV[%s ]*%d+:%s*(%d+)")
+	local qmi = (run(IMEI_TOOL .. " verify 2>&1") or ""):match("QMI:%s*(%d+)")
+	local mm = nil
+	local kv = kvparse(run(string.format("timeout 4 mmcli --modem=%s -K 2>/dev/null", DEVICE)) or "")
+	local m = kv["modem.3gpp.imei"]
+	if m and m:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then mm = m end
+	-- 主值优先 NV 550（写它的就是 imei-write-flow），缺失依次回落
+	local imei = nv or qmi or mm
+	if not imei then
+		return { ok = false,
+			err = "读取当前 IMEI 失败：imei-tool verify 与 mmcli 均无 15 位 IMEI" }
+	end
+	luci.sys.exec("mkdir -p " .. IMEI_BACKUP_DIR)
+	local path = string.format("%s/imei-backup-%s.txt",
+		IMEI_BACKUP_DIR, os.date("!%Y%m%d-%H%M%S"))
+	local f = io.open(path, "w")
+	if not f then
+		return { ok = false, err = "无法创建备份文件 " .. path }
+	end
+	f:write("# MF32LT-IMEI-BACKUP v1\n")
+	f:write("# 由 LuCI 高级蜂窝网络页生成；可原样上传到\"还原 IMEI\"恢复\n")
+	f:write("imei=" .. imei .. "\n")
+	f:write("nv_item=550\n")
+	f:write("imei_nv=" .. (nv or "unknown") .. "\n")
+	f:write("imei_qmi=" .. (qmi or "unknown") .. "\n")
+	f:write("imei_mmcli=" .. (mm or "unknown") .. "\n")
+	f:write("created_utc=" .. os.date("!%Y-%m-%dT%H:%M:%SZ") .. "\n")
+	f:write("board=" .. ((luci.sys.exec(
+		"cat /tmp/sysinfo/board_name 2>/dev/null") or ""):gsub("%s+", "")) .. "\n")
+	f:close()
+	-- 固定软链到 latest.txt：下载端点读它，避免依赖 glob 排序
+	luci.sys.exec("cp -f " .. path .. " " .. IMEI_BACKUP_LATEST)
+	-- 只保留最近 KEEP 份（latest.txt 不受影响）
+	luci.sys.exec("ls -1t " .. IMEI_BACKUP_DIR .. "/imei-backup-*.txt 2>/dev/null"
+		.. " | tail -n +" .. (IMEI_BACKUP_KEEP + 1) .. " | xargs -r rm -f")
+	return { ok = true, path = path }
+end
+
+-- 解析备份文件内容，返回首个合法 15 位 IMEI；无则 nil。
+-- 依次尝试 imei= / imei_nv= / imei_qmi= / imei_mmcli=。
+-- [%z\r\n%s] 允许该键出现在文件开头（%z 为空子模式）。
+local function parse_imei_backup(data)
+	if not data or data == "" then return nil end
+	for _, k in ipairs({ "imei", "imei_nv", "imei_qmi", "imei_mmcli" }) do
+		local v = data:match("[%z\r\n%s]" .. k .. "=([%w%-]+)")
+		if v and v:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then
+			return v
+		end
+	end
+	return nil
+end
+
+-- 下载 IMEI 备份文件（另存到本地）。
+-- 固定读 latest.txt；不存在则先生成一份。act=regen 时强制重新生成再下载。
+-- 页面上的"下载备份"/"生成新备份并下载"两个链接都指向它（GET，无需表单）。
+-- 注意：必须在 make_imei_backup/IMEI_BACKUP_* 定义之后，否则 upvalue 绑定为 nil。
+function action_imei_backup()
+	if (luci.http.formvalue("act") or "") == "regen" then
+		local b = make_imei_backup()
+		if not b.ok then
+			luci.http.prepare_content("text/plain; charset=utf-8")
+			luci.http.write("备份失败: " .. (b.err or "未知错误"))
+			return
+		end
+	end
+	local f = io.open(IMEI_BACKUP_LATEST, "r")
+	if not f then
+		local b = make_imei_backup()
+		if not b.ok then
+			luci.http.prepare_content("text/plain; charset=utf-8")
+			luci.http.write("备份失败: " .. (b.err or "未知错误"))
+			return
+		end
+		f = io.open(IMEI_BACKUP_LATEST, "r")
+		if not f then
+			luci.http.prepare_content("text/plain; charset=utf-8")
+			luci.http.write("备份文件不可读: " .. IMEI_BACKUP_LATEST)
+			return
+		end
+	end
+	local data = f:read("*a") or ""
+	f:close()
+	-- 显式 Content-Disposition 让浏览器另存，而不是在页面里打开
+	luci.http.header("Content-Disposition", "attachment; filename=\""
+		.. os.date("!imei-backup-%Y%m%d-%H%M%S.txt") .. "\"")
+	luci.http.prepare_content("text/plain; charset=utf-8")
+	luci.http.write(data)
 end
 
 -- qmicli 必须带 -p（QMI proxy）：直接 open /dev/wwan0qmi0 会从 ModemManager
@@ -430,6 +537,33 @@ function action_status()
 		return
 	end
 
+	-- 还原 IMEI：页面 multipart 上传备份文件（字段名 backup）。
+	-- 本版本 luci-lib-base 的 formvalue() 对文件字段直接返回文件内容，
+	-- 故无需 setfilehandler。解析出 15 位 IMEI 后交给 imei-write-flow
+	-- 后台分步写入（与"写入 IMEI"同一路径），进度由 cellular_imei_progress 显示。
+	if act == "restore" then
+		local data = luci.http.formvalue("backup")
+		if not data or data == "" then
+			msg = luci.util.urlencode("还原失败: 未收到备份文件（请选择文件后上传）")
+		else
+			local f = io.open("/tmp/luci-imei-restore.txt", "w")
+			if f then
+				f:write(data)
+				f:close()
+			end
+			local ri = parse_imei_backup(data)
+			if ri then
+				luci.sys.exec("/usr/sbin/imei-write-flow %s >/dev/null 2>&1 &" % ri)
+				msg = luci.util.urlencode("IMEI 还原已启动: " .. ri
+					.. "（后台分步执行，页面下方逐步显示进度）")
+			else
+				msg = luci.util.urlencode("还原失败: 备份文件中没有有效的 15 位 IMEI（需要 imei= 或 imei_nv=/imei_qmi=/imei_mmcli= 行）")
+			end
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)
+		return
+	end
+
 	if act == "setcarrier" then
 		local c = luci.http.formvalue("carrier")
 		c = c and c:gsub("%s+", "") or ""
@@ -549,6 +683,18 @@ function action_status()
 		else
 			d.imei_nv = ""
 		end
+	end
+
+	-- 最新备份里记录的 IMEI 与生成时间，供页面提示"当前备份对应哪个 IMEI"，
+	-- 让用户还原前能先核对，避免拿错备份文件。无备份时为空串。
+	d.imei_backup_imei = ""
+	d.imei_backup_date = ""
+	local lb = io.open(IMEI_BACKUP_LATEST, "r")
+	if lb then
+		local bt = lb:read("*a") or ""
+		lb:close()
+		d.imei_backup_imei = parse_imei_backup(bt) or ""
+		d.imei_backup_date = (bt:match("created_utc=([%w: TZ%-]+)") or "")
 	end
 
 	-- 当前强制运营商配置（运营商配置下拉），缺省 auto

@@ -208,6 +208,36 @@ msgstr "写入 IMEI"
 msgid "The IMEI is written to NV item 550 and persisted. Writing takes a few seconds."
 msgstr "IMEI 写入 NV 项 550 并持久化，写入需数秒。"
 
+msgid "Write progress"
+msgstr "写入进度"
+
+msgid "idle - start a write to see each step"
+msgstr "空闲 - 发起写入后可逐步查看每一步"
+
+msgid "IMEI backup & restore"
+msgstr "IMEI 备份与还原"
+
+msgid "Backup"
+msgstr "备份"
+
+msgid "Download latest backup"
+msgstr "下载最新备份"
+
+msgid "Create new backup and download"
+msgstr "生成新备份并下载"
+
+msgid "Latest backup: IMEI %s (created %s). The file records the IMEI read from NV item 550, QMI DMS and ModemManager."
+msgstr "最新备份：IMEI %s（生成于 %s）。文件记录了从 NV 项 550、QMI DMS 与 ModemManager 读到的 IMEI。"
+
+msgid "Restore from backup file"
+msgstr "从备份文件还原"
+
+msgid "Restore IMEI"
+msgstr "还原 IMEI"
+
+msgid "Upload the file downloaded above; the IMEI stored in it is written back step by step with progress shown below."
+msgstr "上传上面下载的文件；文件中记录的 IMEI 会被分步写回，进度显示在下方。"
+
 msgid "Radio bands"
 msgstr "频段"
 

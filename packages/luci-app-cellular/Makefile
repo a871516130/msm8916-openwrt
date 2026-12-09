@@ -12,7 +12,7 @@ LUCI_PKGARCH:=all
 LUCI_DEPENDS:=+luci-lua-runtime +imei-tool +msm89xx-scripts +qmi-utils +modemmanager +ip-full
 
 PKG_VERSION:=1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 PKG_LICENSE:=GPL-2.0-only
 
 include $(TOPDIR)/feeds/luci/luci.mk
