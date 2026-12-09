@@ -1,5 +1,69 @@
 # MF32LT 移植进度记录
 
+## 2026-12-09 会话：NV 还原上传 Bad Gateway 修复（r14，流式落盘）+ 放弃 Fullcone
+
+### 现象：另一台设备（ucode 版 LuCI）点"还原" → Bad Gateway / The process did not produce any response
+- 不是 r13 已修的 `formvalue("backup")` 返回表那个错（那会显示 Runtime error 页），
+  而是 **LuCI 后端在处理 ~2MB multipart 上传时直接崩溃/无响应**，uhttpd 收不到响应 → 502。
+- 根因：旧 `action_status` 在 `setfilehandler` 回调里把整包**累积成一个 Lua 字符串**
+  （`upload_data = (upload_data or "") .. tostring(chunk)`），再一次性 `io.write`。
+  备份归档 1.9~4.7MB，字符串逐次拼接是 O(n²) 且峰值内存翻倍，在 ucode 桥接层把后端压崩。
+
+### 修复（r14）：分块流式落盘
+`openwrt/package/msm8916/luci-app-cellular/root/usr/lib/lua/luci/controller/cellular.lua`
+- `setfilehandler` 回调里**逐块 `io.write`** 到 `/tmp/luci-nv-restore.tar.gz`，
+  内存峰值只剩**一块**；`eof` 时关闭句柄。
+- `upload_received` 置位后走流式分支；未回调的版本回退到 `formvalue("backup")`
+  （兼容 string / 表 `.data`/`.value`/`.content` / `.file`/`.tmpfile` 路径）。
+- 落盘后统一校验 gzip magic `1f 8b` 才启动 `imei-nv-restore.sh`，否则提示"不是 NV 备份归档"。
+- 删除了原 `upload_data` 变量（全文件 0 处残留）。
+
+### 验证（两级）
+1. **Lua 桩测试 9/9 通过**：流式 3 块落盘内容完整、启动还原、回退 formvalue=string /
+   表{data} / 表{file}、无文件拦截、非 gzip 拦截（回退与流式各一条）。
+2. **真实浏览器端到端（Chromium 真实点击上传，非桩）**：
+   - 表单确认 `input[name=backup]` + 隐藏 `act=restore` + `enctype=multipart/form-data`，
+     action `/cgi-bin/luci/admin/status/cellular`。
+   - POST `content-type: multipart/form-data; boundary=----WebKitFormBoundary…`，
+     `content-length=1985392` → **HTTP 302**（`Location: …?msg=NV 备份还原已启动…`），**非 502**。
+   - 落盘 `/tmp/luci-nv-restore.tar.gz` = **1,985,082 B**，sha256
+     `d866f090b21ef138a1f3eb2e9efb7ab7781a78517a5dc830a2ade1c18950c77b` **与源文件逐字节一致**；
+     gzip magic `1f8b`，`tar tzf` 列出 `fsg.img modemst1.img modemst2.img manifest.txt`。
+   - 还原脚本被触发（验证时以 stub 屏蔽真实写 NV），uhttpd/rpcd 后端存活。
+   - 验证后已恢复设备原始 `imei-nv-restore.sh`、清除全部测试文件与 Lua 索引缓存，IMEI 未受影响。
+
+### 排查坑
+- 设备 1 的 uhttpd `rfc1918_filter=1` 会拦截来自局域网的 curl（返回 403），
+  浏览器/SSH 隧道走 loopback 才通；且 LuCI 未登录时本来就返回 403 + `x-luci-login-required: yes`
+  （是登录页，不是被拦）。
+- LuCI 的 CSRF token 在这台设备取不到（响应无 `Set-Cookie`），故改用**浏览器原生
+  `form.submit()`** 提交——仍走完整 uhttpd → LuCI 后端链路，等价于用户点击。
+
+### 已重建：r14 刷机包
+- 全量 `make` → `BUILD_EXIT=0`，无真实编译错误。
+- 从 `system.img`（squashfs）提取 `/usr/lib/lua/luci/controller/cellular.lua`：
+  `RESTORE_TMP` × 6、`ufh:write` × 1、`upload_data` × 0，sha256 `91aaeab5b8318641176c…`
+  **与源码完全一致**（r14 确实进固件）。
+- 12 项校验通过：tar 清单 14 条（13 文件 + recovery，与 r13 同结构）、`sha256sums` 全通过、
+  system.img 头 `hsqs`、boot.img 头 `ANDROID!`、rootfs 8770 文件、无 fullcone 模块残留、
+  `flash.sh` 可执行、`recovery-mf32lt.img` 12,367,872 B、`imei-nv-restore.sh` 与 `imei-tool` 在位。
+- `/tmp/opencode/mf32lt-flash-final.tar.gz`（183,634,856 B）
+  sha256 `adbcdb4f0763caad0c5b8142516959e5e7e4b411d4f920a5fca1049e478312dd`
+  （r13 旧值 `132d4f0723415e5266a23c44392e4f83d8896d2794720a9a8901e599406a734b`）
+- 重打包脚本：`/tmp/opencode/pack-flash-r14.sh`（recovery 暂存 `/tmp/opencode/recovery-mf32lt.img`）。
+
+### 放弃：Full cone NAT（按用户指示回退）
+- 走 firewall4/nftables 路径需同时改内核模块 + libnftnl + nftables + firewall4 四处，
+  且互相牵连的坑多：host 缺 `automake-1.17` 触发 libnftnl `Makefile.in` 重生成失败；
+  6.12 的 `nft_expr_ops.validate` 已移除 `data` 参数；用户态 `nft_fullcone_attributes`
+  枚举顺序与内核模块不一致；`am_libnftnl_la_OBJECTS` 还要补 `.lo` 才能让 `fullcone.c`
+  真正链进 `.so`（否则 `libnftnl.so` 带未定义符号 `expr_ops_fullcone`，nftables 链接失败）。
+- 已全部回退：删 7 个补丁 + 3 个新建 `patches/` 目录、`git checkout` 还原
+  `luci-app-turboacc/Makefile`、`.config` 三项改回 `is not set`、删 `kmod-nft-fullcone` apk，
+  并干净重编 libnftnl/nftables/firewall4（`BUILD_EXIT=0`，`git status` 无 fullcone 残留）。
+- 若日后仍要 fullcone，可考虑 firewall3 + `iptables-mod-fullconenat`（`xt_FULLCONENAT.ko`），
+  但需放弃 firewall4，改动更大。
+
 ## 2026-11-28 会话：SIP 账号 100 注册打通 + Registered 列 3 个 bug
 
 ### 结论：WSS 不支持，当前只有 UDP 5060
