@@ -15,13 +15,13 @@ local fs = require "nixio.fs"
 
 local MODES = {
     edl = {
-        title = _("Reboot to EDL"),
-        what  = _("Qualcomm EDL (9008) download mode"),
+        title = "Reboot to EDL",
+        what  = "Qualcomm EDL (9008) download mode",
         tool  = "/sbin/reboot-edl",
     },
     recovery = {
-        title = _("Reboot to Recovery"),
-        what  = _("the recovery system"),
+        title = "Reboot to Recovery",
+        what  = "the recovery system",
         tool  = "/sbin/reboot-recovery",
         -- Only meaningful where the 16-partition layout was actually written.
         needs_recovery_partition = true,
@@ -81,9 +81,9 @@ function action_reboot_mode(mode)
     -- offers to reboot into nothing.
     local reason
     if not fs.access(m.tool) then
-        reason = _("The reboot tool is not installed on this device.")
+        reason = "The reboot tool is not installed on this device."
     elseif m.needs_recovery_partition and not has_recovery_partition() then
-        reason = _("This device has no recovery partition, so there is nothing to boot into.")
+        reason = "This device has no recovery partition, so there is nothing to boot into."
     end
 
     local available = (reason == nil)

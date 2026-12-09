@@ -46,6 +46,10 @@ DUMP_DIR=""           # --mode backup partition-wise output dir (default ./<devi
 DUMP_MODE=""          # --mode backup method: full | partitions (empty = prompt)
 DEVICE_NAME=""        # --device-name: names the dump; resolved/prompted if empty
 DEVICE_NAME_FILE=".flash-device-name"   # remembers which unit a dump belongs to
+# Written by restore_radio() before the first radio write and removed by a
+# successful verify_radio_restore().  Its presence means ./saved/ belongs to THIS
+# unit and a restore of it was interrupted, so it must not be replaced.
+RADIO_RESTORE_MARKER="saved/.restore-in-progress"
 
 die() {
     echo "[-] Error: $*" >&2
@@ -557,6 +561,40 @@ saved_backup_complete() {
     return 0
 }
 
+# True when ./saved/ was taken from THIS device: read the unit-unique partitions
+# straight off the stick (in EDL) and compare bytes with the backup.  modemst1
+# and sec are unique per unit, so a byte match proves the backup belongs here.
+# On any read failure we assume the backup does NOT belong (return 1) - the safe
+# direction, since restoring another unit's NV would corrupt this one's IMEI.
+backup_belongs_to_this_unit() {
+    local probe="saved/.probe" n
+    for n in modemst1 sec; do
+        rm -f "$probe"
+        if ! edl r "$n" "$probe" >/dev/null 2>&1 || [[ ! -s "$probe" ]]; then
+            rm -f "$probe"
+            return 1
+        fi
+        if ! cmp -s "$probe" "saved/$n.bin"; then
+            rm -f "$probe"
+            return 1
+        fi
+    done
+    rm -f "$probe"
+    return 0
+}
+
+# Short id for a radio backup: the CRC of its modemst1.  This is a LABEL for
+# humans (which directory belongs to which stick), never the reuse decision -
+# that stays the byte comparison above.  cksum is POSIX, so it is present on
+# both Linux and macOS hosts.
+radio_backup_id() { # <dir>
+    local f="$1/modemst1.bin" id=""
+    if [[ -s "$f" ]]; then
+        id=$(cksum < "$f" 2>/dev/null | awk '{printf "%08x", $1}') || id=""
+    fi
+    printf '%s' "${id:-unknown}"
+}
+
 # Back up the device-unique radio/calibration partitions. This runs BEFORE any
 # write, so if any single backup fails we abort with the device completely
 # untouched. Each read is validated (exit code AND a non-empty file) so a
@@ -573,25 +611,50 @@ backup_radio() {
     # mid-flight failure must not replace the only good copy with the device's
     # current (possibly half-restored) state.  An INCOMPLETE one is moved aside
     # rather than merged, so a stale file from another layout can never slip in.
-    if saved_backup_complete; then
-        if [[ "$REFRESH_BACKUP" != true ]]; then
-            echo "[+] A complete radio backup is already present - keeping it:"
-            local k
-            for k in fsc fsg modemst1 modemst2 modem persist sec; do
-                printf '    %-9s %12s bytes\n' "$k" "$(wc -c < "saved/$k.bin")"
-            done
-            echo "    (pass --refresh-backup to re-read them from the device)"
-            return 0
+    # A complete backup is reused only when it provably belongs here: either a
+    # previous restore was interrupted (the marker survives that case), or the
+    # device's modemst1 matches the saved one, which no other unit does.  On a
+    # mismatch the old backup is MOVED aside, never deleted.
+    local reuse=false keep
+    if saved_backup_complete && [[ "$REFRESH_BACKUP" != true ]]; then
+        if [[ -e "$RADIO_RESTORE_MARKER" ]]; then
+            echo "[+] A complete radio backup is present and the last flash of it"
+            echo "    was interrupted - keeping it (it is the good copy):"
+            reuse=true
+        elif backup_belongs_to_this_unit; then
+            echo "[+] A complete radio backup is present and its modemst1 matches"
+            echo "    this device - keeping it:"
+            reuse=true
+        else
+            local old_id
+            old_id=$(radio_backup_id saved)
+            keep="saved.other-unit-${old_id}.$(date +%Y%m%d-%H%M%S)"
+            echo "[!] ./saved/ was taken from a DIFFERENT device: its modemst1 does"
+            echo "    not match this one.  Restoring it would put another unit's modem"
+            echo "    calibration, NV and 'sec' onto this device."
+            echo "[!] Moving it to ./$keep (kept, not deleted) and reading THIS device."
+            mv saved "$keep" || die "moving ./saved aside"
+            mkdir -p saved
         fi
-        local keep="saved.old.$(date +%Y%m%d-%H%M%S)"
+    elif saved_backup_complete; then
+        keep="saved.old.$(date +%Y%m%d-%H%M%S)"
         echo "[!] --refresh-backup: moving the current ./saved/ to ./$keep"
         mv saved "$keep" || die "moving ./saved aside"
         mkdir -p saved
     elif [[ -d saved ]] && [[ -n "$(ls -A saved 2>/dev/null)" ]]; then
-        local keep="saved.partial.$(date +%Y%m%d-%H%M%S)"
+        keep="saved.partial.$(date +%Y%m%d-%H%M%S)"
         echo "[!] ./saved/ is INCOMPLETE - moving it to ./$keep before re-reading"
         mv saved "$keep" || die "moving the incomplete ./saved aside"
         mkdir -p saved
+    fi
+
+    if [[ "$reuse" == true ]]; then
+        local k
+        for k in fsc fsg modemst1 modemst2 modem persist sec; do
+            printf '    %-9s %12s bytes\n' "$k" "$(wc -c < "saved/$k.bin")"
+        done
+        echo "    (pass --refresh-backup to re-read them from the device)"
+        return 0
     fi
 
     local n tmp
@@ -674,6 +737,11 @@ restore_radio() {
         fi
     done
 
+    # From here the radio partitions are being overwritten.  Mark ./saved/ as in
+    # use so a re-run after an interruption keeps it instead of re-reading a
+    # half-restored device.
+    : > "$RADIO_RESTORE_MARKER"
+
     # A write can drop the EDL session (the device resets and comes back in
     # Sahara error state).  Retry, and if it still fails print an exact recipe
     # instead of leaving the user to guess.
@@ -705,6 +773,9 @@ restore_radio() {
     done
     echo "[+] All 7 radio partitions restored"
     verify_radio_restore
+    # verify_radio_restore() exits on a mismatch, so reaching here means every
+    # partition matched - the restore is good and the marker can go.
+    rm -f "$RADIO_RESTORE_MARKER"
 }
 
 # Sanitize a device name into a safe filename component (letters, digits, . _ -).

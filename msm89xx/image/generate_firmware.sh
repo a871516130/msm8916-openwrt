@@ -219,6 +219,12 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     FW_NAME="$(basename "${OUT_FILE%.zip}")"
     _auto_gpio=""; _auto_low=""
     case "$FW_NAME" in
+        # MF32LT's only button (GPIO34) is the stock key_freset.  It is wired
+        # active-low to a pull-up, so idles high (not pressed) at power-on and
+        # only reads low while held.  Verified from Linux on mf32lt hardware:
+        # "gpio34 : in high func0 2mA pull up".  Safe to enable: a low read
+        # happens only while the button is actually held at boot.
+        *mf32lt*) _auto_gpio=34; _auto_low=1 ;;
         *mifib-v12*|*mf800b*) _auto_gpio=102; _auto_low=1 ;;
     esac
     if [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
