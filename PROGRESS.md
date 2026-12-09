@@ -1,5 +1,40 @@
 # MF32LT 移植进度记录
 
+## 2026-12-09 会话（2）：数据速率查询 + 中文翻译 + 频段/小区锁定固件限制
+
+### 数据速率查询（已加入高级蜂窝网络页）
+- 根因背景：modem 能报的是**无线信道实际速率**（qmicli `--wds-get-channel-rates`），
+  无连接时返回 `OutOfCall`；**运营商"签约速率"精确值 QMI/SIM 均不暴露**
+  （SIM 无速率字段；信令里只有 EPS QoS=QCI/MBR/GBR，用户态拿不到 NAS 明文）。
+- 新增 `cellular.lua` `collect_signal`：`--wds-get-channel-rates` → `d.cell.rate_dl/rate_ul`
+  （kbps，无连接/出错时跳过不报错）。
+- 新增 `status.htm` "Data rate" 段：当前下行/上行（实测）+ 理论峰值
+  （按 LTE 频段给 Cat4 20MHz 150/50 Mbps）+ 理论依据。
+- `po/zh_Hans/cellular.po` 补 7 条中文：数据速率 / 当前下行(实测) / 当前上行(实测) /
+  理论下行 / 理论上行 / 理论依据 / "LTE Cat4，20 MHz（理论）"。
+- 验证：桩测试 5/5（Uplink/Downlink 大小写、TX/RX 变体、千分位逗号、OutOfCall 跳过）；
+  真机页面（浏览器）渲染中文正确。
+
+### 频段/小区手动指定：固件不支持（实测）
+- 需求：手动指定 LTE 频段（如 band 3）或小区（EARFCN+PCI）优先。
+- 实测（AT 通道正常：`AT+CGMR`→`MF32L_CT 20221129`、`AT+CPIN?`→READY、`AT+CSQ`→31/99）：
+  高通专有扩展命令**全部 ERROR**：`AT+QNWINFO`、`AT+QCFG="band"`、`AT+QCBAND?`、
+  `AT+QNWLOCK?`、`AT+QCELLLOCK?`、`AT+QENG?`。
+- 根因：modem 固件 `MF32L_CT 20221129`（2015-09-09 构建，老 MDM9x07）**无频段选择/
+  小区锁定扩展**，固件级限制，无法配置绕过。
+- **可替代的"优先"**：页面已有"Network mode"制式强制下拉（auto/any/2G/3G/4G/
+  3G|4G prefer 4G/4G|3G prefer 3G，经 `qcom-carrier-autocfg` 的 allowed_mode）——
+  制式级优先已具备；频段/小区级需支持该命令的新 modem 固件（风险大，未动）。
+
+### r15 刷机包
+- 全量 make + 增量重编 luci-app-cellular（po → lmo）+ 清 rootfs 重打包，BUILD_EXIT=0。
+- 12 项校验通过（tar 14 条=13 文件+目录项、sha256sums 全过、hsqs/ANDROID!、
+  固件 controller 含 rate_dl 且与源码 sha256 一致、中文 lmo 在位、无 fullcone、
+  flash.sh 可执行、recovery 12367872、imei-nv-restore.sh/imei-tool 在位）。
+- `/tmp/opencode/mf32lt-flash-final.tar.gz`（183,636,693 B）
+  sha256 `b3b22846d631d979cea609935e815fb1426aa95146aae9e7fa0e55b70c9c89ac`
+  （r14 旧值 `adbcdb4f0763caad0c5b8142516959e5e7e4b411d4f920a5fca1049e478312dd`）。
+
 ## 2026-12-09 会话：NV 还原上传 Bad Gateway 修复（r14，流式落盘）+ 放弃 Fullcone
 
 ### 现象：另一台设备（ucode 版 LuCI）点"还原" → Bad Gateway / The process did not produce any response
