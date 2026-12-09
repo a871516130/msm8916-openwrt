@@ -369,6 +369,19 @@ local function collect_signal(has_sim)
 		if #bands > 0 then d.qmi_bands = table.concat(bands, ", ") end
 	end
 
+	-- 连接速率：wds-get-channel-rates（实测需数据连接激活；无连接时
+	-- qmicli 返回 OutOfCall 错误，忽略。单位 kbps，页面换算 Mbps。）
+	if has_sim then
+		local cr = qmicli_retry(
+			"timeout 2 qmicli -p -d /dev/wwan0qmi0 --wds-get-channel-rates 2>/dev/null")
+		if cr and not cr:match("error:") then
+			local dl = cr:match("[Uu]plink:%s*([%d,]+)") or cr:match("[Tt][Xx] rate:%s*([%d,]+)")
+			local ul = cr:match("[Dd]ownlink:%s*([%d,]+)") or cr:match("[Rr][Xx] rate:%s*([%d,]+)")
+			if dl then d.rate_dl = dl:gsub(",", "") end
+			if ul then d.rate_ul = ul:gsub(",", "") end
+		end
+	end
+
 	return d
 end
 
@@ -523,13 +536,25 @@ end
 function action_status()
 	-- 先注册文件上传回调（multipart 惰性解析：act 等普通字段先读到，
 	-- backup 文件字段后读到，故须在 formvalue("act") 前注册）。
-	-- 兼容不同 LuCI 版本对 formvalue("backup") 的差异返回（string/表/nil）：
-	-- setfilehandler 捕获是最稳的跨版本方式（ucode/lua 版 LuCI 均支持）。
-	local upload_data
+	-- 跨版本兼容 + 大文件流式落盘：备份归档约 4.7MB，若把整包累积成一个
+	-- Lua 字符串再落盘，ucode 版 LuCI 桥接层内存峰值高、易崩溃，页面会报
+	-- "Bad Gateway / The process did not produce any response"。故在回调里
+	-- 逐块 io.write 到临时文件，内存峰值只有一块。
+	local RESTORE_TMP = "/tmp/luci-nv-restore.tar.gz"
+	local upload_received = false
+	local ufh
 	if luci.http.setfilehandler then
 		luci.http.setfilehandler(function(meta, chunk, eof)
-			if meta and meta.name == "backup" and chunk and chunk ~= "" then
-				upload_data = (upload_data or "") .. tostring(chunk)
+			if (not meta or meta.name == "backup") and type(chunk) == "string" and chunk ~= "" then
+				if not ufh then ufh = io.open(RESTORE_TMP, "wb") end
+				if ufh then
+					ufh:write(chunk)
+					upload_received = true
+				end
+			end
+			if eof and ufh then
+				ufh:close()
+				ufh = nil
 			end
 		end)
 	end
@@ -564,15 +589,32 @@ function action_status()
 	end
 
 	-- 还原 NV 备份：页面 multipart 上传备份归档（字段名 backup）。
-	-- 兼容不同 LuCI 版本：优先用 action_status 开头 setfilehandler 捕获的内容；
-	-- 否则 formvalue("backup") 可能返回 string（本版直接给文件内容）或表
-	-- （某些 LuCI 版本返回文件对象：.data/.value/.content 或 .file/.tmpfile 路径）。
-	-- 先校验是 gzip 归档（magic 1f 8b），再交给 imei-nv-restore.sh 后台
-	-- 写回并做三处验证；进度由 cellular_imei_progress 端点显示。
+	-- 流式落盘优先：setfilehandler 已逐块写 RESTORE_TMP（内存峰值只有一块，
+	-- 避免 ucode 版 LuCI 缓冲整包导致 Bad Gateway）。若该版本未回调
+	-- setfilehandler，则回退到 formvalue("backup")（不同 LuCI 版本返回
+	-- string，或文件对象表：.data/.value/.content 或 .file/.tmpfile 路径）。
+	-- 落盘后先校验是 gzip 归档（magic 1f 8b），再交给 imei-nv-restore.sh
+	-- 后台写回并做三处验证；进度由 cellular_imei_progress 端点显示。
 	if act == "restore" then
-		local data = upload_data
-		if not data or data == "" then
+		-- 校验临时文件的 gzip magic 并启动后台还原（流式/回退两路共用）
+		local function launch_restore()
+			local fh = io.open(RESTORE_TMP, "rb")
+			local magic = fh and fh:read(2)
+			if fh then fh:close() end
+			if not magic or magic ~= "\31\139" then
+				msg = luci.util.urlencode("还原失败: 上传的文件不是 NV 备份归档（gzip，请用本页\"备份\"下载的包）")
+			else
+				luci.sys.exec("/usr/sbin/imei-nv-restore.sh %s >/dev/null 2>&1 &" % RESTORE_TMP)
+				msg = luci.util.urlencode("NV 备份还原已启动（后台分步执行；完成后显示 NV550/QMI/mmcli 三处验证结果）")
+			end
+		end
+		if upload_received then
+			-- 流式落盘路径：setfilehandler 已把内容逐块写入临时文件。
+			launch_restore()
+		else
+			-- 回退路径：setfilehandler 未被触发（某些 LuCI 版本）。
 			local v = luci.http.formvalue("backup")
+			local data
 			if type(v) == "string" then
 				data = v
 			elseif type(v) == "table" then
@@ -586,23 +628,17 @@ function action_status()
 					if fh then data = fh:read("*a"); fh:close() end
 				end
 			end
-			-- formvalue("backup") 会触发惰性 multipart 解析，setfilehandler 回调
-			-- 可能刚填充 upload_data；此时再取一次（覆盖表无内容字段的情况）。
-			if not data or data == "" then data = upload_data end
-		end
-		if not data or data == "" or type(data) ~= "string" then
-			msg = luci.util.urlencode("还原失败: 未收到备份文件（请选择文件后上传）")
-		elseif data:sub(1, 2) ~= "\31\139" then
-			msg = luci.util.urlencode("还原失败: 上传的文件不是 NV 备份归档（gzip，请用本页\"备份\"下载的包）")
-		else
-			local f = io.open("/tmp/luci-nv-restore.tar.gz", "wb")
-			if not f then
-				msg = luci.util.urlencode("还原失败: 无法保存上传文件")
+			if not data or data == "" or type(data) ~= "string" then
+				msg = luci.util.urlencode("还原失败: 未收到备份文件（请选择文件后上传）")
 			else
-				f:write(data)
-				f:close()
-				luci.sys.exec("/usr/sbin/imei-nv-restore.sh /tmp/luci-nv-restore.tar.gz >/dev/null 2>&1 &")
-				msg = luci.util.urlencode("NV 备份还原已启动（后台分步执行；完成后显示 NV550/QMI/mmcli 三处验证结果）")
+				local f = io.open(RESTORE_TMP, "wb")
+				if not f then
+					msg = luci.util.urlencode("还原失败: 无法保存上传文件")
+				else
+					f:write(data)
+					f:close()
+					launch_restore()
+				end
 			end
 		end
 		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)

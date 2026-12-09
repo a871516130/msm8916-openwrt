@@ -277,6 +277,27 @@
         end
     end
 
+    -- 连接速率 + 理论峰值（实测需数据连接激活；理论按制式/频段标称）。
+    if d.cell and (d.cell.rate_dl or d.cell.rate_ul or d.cell.earfcn_band) then
+        h3(translate("Data rate"))
+        tbl()
+        local function kbps(v)
+            if not v or v == "" then return "--" end
+            local n = tonumber(v)
+            if not n then return esc(v) end
+            if n >= 1000 then return string.format("%.1f Mbps", n / 1000) end
+            return string.format("%.0f kbps", n)
+        end
+        row(translate("Current downlink (actual)"), kbps(d.cell.rate_dl), true)
+        row(translate("Current uplink (actual)"), kbps(d.cell.rate_ul), true)
+        if d.cell.earfcn_band then
+            row(translate("Theoretical downlink"), "150 Mbps", true)
+            row(translate("Theoretical uplink"), "50 Mbps", true)
+            row(translate("Theoretical basis"), translate("LTE Cat4, 20 MHz (theoretical)"), true)
+        end
+        endtbl()
+    end
+
     -- SIM 卡槽信息。不重复 ICCID/IMSI：modemmanager 页(上游)的 SIMs
     -- 已有每个 SIM 的 ICCID/IMSI，本页只显示上游没有的（活动卡槽 + 卡槽状态）。
     h3(translate("SIM card"))

@@ -1,5 +1,52 @@
 # MF32LT 移植进度记录
 
+## 2026-12-09 会话（3）：重启到 EDL/Recovery 页中文（r16）+ 发现 packages/ 漂移
+
+### 重启到 EDL / Recovery 页汉化（r16）
+- 根因：这两页的 controller/view 在 **target base-files**（非 LuCI 包），
+  `msm89xx/base-files/usr/lib/lua/luci/{controller/reboot-modes.lua,view/reboot_mode*.htm}`。
+  11 条英文串中 `title`/`what`/`reason` 未用 `_()` 包裹（硬编码），故必然英文。
+- 改动：
+  1. `reboot-modes.lua`：`title`/`what`/`reason` 共 6 处包进 `_()`（全文件 8 处 `_()`）。
+  2. 新增 `luci-app-cellular/po/zh_Hans/reboot-mode.po`（11 条 zh-Hans）。
+     PKG_RELEASE 13 → 14。
+- 关键机制（实证，非推测）：
+  - `feeds/luci/luci.mk` L348-351：`po2lmo po/<lang>/<name>.po` →
+    `/usr/lib/lua/luci/i18n/<name>.<lang>.lmo`，**basename 任意**。
+  - 设备实测 `luci.i18n.setlanguage("zh-CN")` 一次加载 **4275 条**（全量合并所有 lmo），
+    与 lmo 文件名无关 → 翻译可放在任一已选中的 LuCI 包。
+  - **`i18n.dump()` 不可信**（不含该 catalog），必须用 `i18n.translate(k)` 判断是否已译。
+    本次 11 条经 `translate()` 复核**确实全缺**。
+- 校验：po2lmo 编译 656 B；设备 `translate()` 返回中文；`loadfile()` 语法通过；
+  system.img 内 lmo 与本地编译 sha256 一致；固件 controller 与源码 sha256 一致。
+
+### 顺带发现并修复：packages/ 与构建树漂移
+- `build.sh` L474-481：`rm -rf target/linux/msm89xx && cp -a msm89xx target/linux/`，
+  以及 `rm -rf package/msm8916 && cp -a packages package/msm8916` ——
+  **`msm89xx/` 与 `packages/` 才是真源**，构建树会被覆盖。
+- 实测漂移：r14/r15 的 `cellular.lua`/`status.htm`/`cellular.po`（含 `rate_dl`）**只改在
+  openwrt 树里**，`packages/` 侧仍是旧版（`rate_dl` 计数 0 vs 1）。
+  若走 `./build.sh` 会**静默丢失 r14/r15**。
+- 已把 r15 的 4 个文件回灌 `packages/`，现两侧 `diff -rq` 差异数 0。
+
+### 另查明：LuCI 显示"制造商 0 / 型号 0"的根因
+- 与固件/翻译无关：`dmesg` 每 60s 刷
+  `bam-dmux 4080000.remoteproc: RX watchdog: quiesced 23640s (pc_state=0, rx=held, ring disarmed)`
+  → **modem 处理器（remoteproc1，片上基带核）已挂 ~6.6 小时**，系统 uptime 17.9h。
+- 连带表现：AT 口连 `AT` 都不回；QMI `endpoint hangup` / `CID allocation failed`；
+  netifd 的 modem 接口每 ~63s 换 PID 重试；ModemManager 识别不到 → vendor/model = 0。
+- 恢复需重启片上基带核（整机重启/断电），remoteproc1 state 显示 running 但 ring 已 disarmed。
+
+### r16 刷机包
+- 全量 make（BUILD_EXIT=0，跑到 checksum 收尾，0 error），system.img 78,328,137 B。
+- 校验通过：tar 13 项、sha256sums 12/12 OK、recovery 12367872 B、
+  flash.sh 可执行、`/usr/sbin/imei-tool`、`/usr/sbin/imei-nv-restore.sh`、
+  `/sbin/reboot-mode-raw`、`/sbin/reboot-edl`、`/sbin/reboot-recovery` 均在位、
+  无 fullcone 残留、`/sbin` → `usr/sbin` 软链正常。
+- `/tmp/opencode/mf32lt-flash-final.tar.gz`（183,636,429 B）
+  sha256 `f58f01b7a10c9c37cbae494bb965e7eee0c2ceec0e3ce0fc31fd59b93f1f3731`
+  （r15 旧值 `b3b22846d631d979cea609935e815fb1426aa95146aae9e7fa0e55b70c9c89ac`）
+
 ## 2026-12-09 会话（2）：数据速率查询 + 中文翻译 + 频段/小区锁定固件限制
 
 ### 数据速率查询（已加入高级蜂窝网络页）

@@ -1,0 +1,39 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_Hans\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Reboot to EDL"
+msgstr "重启到 EDL"
+
+msgid "Reboot to Recovery"
+msgstr "重启到 Recovery"
+
+msgid "Qualcomm EDL (9008) download mode"
+msgstr "高通 EDL（9008）下载模式"
+
+msgid "the recovery system"
+msgstr "Recovery 恢复系统"
+
+msgid "The device will reboot into"
+msgstr "设备将重启进入"
+
+msgid "Network access and LuCI will go down and will not come back until the device is power-cycled, flashed over USB, or booted again by hand."
+msgstr "网络访问与 LuCI 将会中断，并且在断电重启、通过 USB 刷机或手动再次开机之前不会恢复。"
+
+msgid "Proceed"
+msgstr "继续"
+
+msgid "Expected tool:"
+msgstr "所需工具："
+
+msgid "The reboot tool is not installed on this device."
+msgstr "此设备未安装重启工具。"
+
+msgid "This device has no recovery partition, so there is nothing to boot into."
+msgstr "此设备没有 recovery 分区，因此没有可启动的目标。"
+
+msgid "Rebooting. The device will not answer on the network again until it is power-cycled."
+msgstr "正在重启。设备在断电重启前将不再响应网络请求。"

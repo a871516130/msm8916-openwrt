@@ -318,3 +318,24 @@ msgstr "开启飞行模式"
 
 msgid "Turn off airplane mode"
 msgstr "关闭飞行模式"
+
+msgid "Data rate"
+msgstr "数据速率"
+
+msgid "Current downlink (actual)"
+msgstr "当前下行速率（实测）"
+
+msgid "Current uplink (actual)"
+msgstr "当前上行速率（实测）"
+
+msgid "Theoretical downlink"
+msgstr "理论下行速率"
+
+msgid "Theoretical uplink"
+msgstr "理论上行速率"
+
+msgid "Theoretical basis"
+msgstr "理论依据"
+
+msgid "LTE Cat4, 20 MHz (theoretical)"
+msgstr "LTE Cat4，20 MHz（理论）"
