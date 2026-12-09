@@ -73,6 +73,22 @@ local function kvparse(out)
 	return t
 end
 
+-- Luhn 校验位检查：IMEI 第 15 位是校验位。从最右（校验位不翻倍）起，
+-- 从右数第 2/4/6...位翻倍（>=10 减 9），全部求和 mod 10 == 0。
+-- 所有真实 IMEI 都满足 Luhn；非法即拦截，避免把错误 IMEI 写进 NV。
+local function luhn_ok(s)
+	local sum, n = 0, #s
+	for i = n, 1, -1 do
+		local d = tonumber(s:sub(i, i))
+		if (n - i) % 2 == 1 then
+			d = d * 2
+			if d >= 10 then d = d - 9 end
+		end
+		sum = sum + d
+	end
+	return sum % 10 == 0
+end
+
 -- IMEI 备份 / 还原：直接打包/恢复 NV 分区文件。
 -- 备份 = 打包三个 NV 分区（fsg/modemst1/modemst2，各 1.5MB，NV 550 所在）成
 -- tar.gz，内含 manifest.txt（每个文件 sha256+字节数 + 备份时 IMEI + 时间）。
@@ -522,14 +538,14 @@ function action_status()
 
 	if act == "imei" then
 		local imei = luci.http.formvalue("imei")
-		if imei and imei:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") then
+		if imei and imei:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d%d%d$") and luhn_ok(imei) then
 			-- 启动分步写流程（imei-write-flow）：异步、每步成功标志、
 			-- 上一步成功才下一步、超时即提示、modem 复位后读回自愈防丢写。
 			-- 立即返回，页面 JS 轮询 cellular_imei_progress 显示每步进度。
 			luci.sys.exec("/usr/sbin/imei-write-flow %s >/dev/null 2>&1 &" % imei)
 			msg = luci.util.urlencode("IMEI 写入已启动(后台分步执行)，页面下方将逐步显示每步完成状态")
 		else
-			msg = luci.util.urlencode("写入IMEI失败: IMEI 必须为 15 位数字")
+			msg = luci.util.urlencode("写入IMEI失败: IMEI 必须为 15 位数字，且第 15 位校验位(Luhn)需合法")
 		end
 		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)
 		return

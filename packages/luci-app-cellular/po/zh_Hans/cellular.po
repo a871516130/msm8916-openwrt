@@ -205,6 +205,9 @@ msgstr "当前 IMEI (NV)"
 msgid "New IMEI"
 msgstr "新 IMEI"
 
+msgid "Enter 15-digit IMEI"
+msgstr "输入 15 位 IMEI"
+
 msgid "Write IMEI"
 msgstr "写入 IMEI"
 
