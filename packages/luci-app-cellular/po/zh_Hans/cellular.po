@@ -223,23 +223,20 @@ msgstr "IMEI 备份与还原"
 msgid "Backup"
 msgstr "备份"
 
-msgid "Download latest backup"
-msgstr "下载最新备份"
+msgid "Download NV partition backup"
+msgstr "下载 NV 分区备份"
 
-msgid "Create new backup and download"
-msgstr "生成新备份并下载"
-
-msgid "Latest backup: IMEI %s (created %s). The file records the IMEI read from NV item 550, QMI DMS and ModemManager."
-msgstr "最新备份：IMEI %s（生成于 %s）。文件记录了从 NV 项 550、QMI DMS 与 ModemManager 读到的 IMEI。"
+msgid "Backup packages the NV partitions fsg/modemst1/modemst2 (NV item 550 lives there). Latest backup: %s (IMEI %s)."
+msgstr "备份打包 NV 分区 fsg/modemst1/modemst2（NV 项 550 在其中）。最新备份：%s（IMEI %s）。"
 
 msgid "Restore from backup file"
 msgstr "从备份文件还原"
 
-msgid "Restore IMEI"
-msgstr "还原 IMEI"
+msgid "Restore NV backup"
+msgstr "还原 NV 备份"
 
-msgid "Upload the file downloaded above; the IMEI stored in it is written back step by step with progress shown below."
-msgstr "上传上面下载的文件；文件中记录的 IMEI 会被分步写回，进度显示在下方。"
+msgid "Upload the archive downloaded above; the NV partitions are written back and the modem is reset, then NV550/QMI/mmcli are verified."
+msgstr "上传上面下载的归档；NV 分区会被写回、modem 复位，然后校验 NV550/QMI/mmcli 三处一致。"
 
 msgid "Radio bands"
 msgstr "频段"

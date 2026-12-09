@@ -191,17 +191,24 @@ if [ -z "$REG_OK" ]; then
 fi
 set_step "step6-done: ✅ 网络已注册(二次确认), mmcli IMEI=$IM"
 
-# 工具内最终验证（NV == QMI，权威确认）。二次确认：连续两次 verify OK。
-set_step "step7: 工具最终验证 (NV/QMI 一致, 二次确认)..."
+# 工具内最终验证：NV 550 + QMI DMS + mmcli 三处一致。二次确认：连续两次全 OK。
+set_step "step7: 工具最终验证 (NV/QMI/mmcli 三处一致, 二次确认)..."
 V_OK=""
 for i in 1 2 3; do
 	V=$(timeout 45 imei-tool verify 2>&1)
-	if echo "$V" | grep -qF "RESULT: OK"; then
-		V_OK="1"
+	NVV=$(echo "$V" | sed -n 's/^NV 550: *\([0-9]*\).*/\1/p')
+	QMI=$(echo "$V" | sed -n 's/^QMI: *\([0-9]*\).*/\1/p')
+	MMV=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*imei: *\([0-9]*\).*/\1/p' | head -1)
+	if echo "$V" | grep -qF "RESULT: OK" \
+	   && [ "$NVV" = "$TARGET" ] && [ "$QMI" = "$TARGET" ] && [ "$MMV" = "$TARGET" ]; then
 		sleep 2
 		V2=$(timeout 45 imei-tool verify 2>&1)
-		if echo "$V2" | grep -qF "RESULT: OK"; then
-			set_step "done: ✅ IMEI $TARGET 写入并生效，网络已注册，NV/QMI 一致(二次确认)"
+		NVV2=$(echo "$V2" | sed -n 's/^NV 550: *\([0-9]*\).*/\1/p')
+		QMI2=$(echo "$V2" | sed -n 's/^QMI: *\([0-9]*\).*/\1/p')
+		MMV2=$(timeout 8 mmcli -m any 2>/dev/null | sed -n 's/.*imei: *\([0-9]*\).*/\1/p' | head -1)
+		if echo "$V2" | grep -qF "RESULT: OK" \
+		   && [ "$NVV2" = "$TARGET" ] && [ "$QMI2" = "$TARGET" ] && [ "$MMV2" = "$TARGET" ]; then
+			set_step "done: ✅ IMEI $TARGET 写入并生效，网络已注册；验证: NV550=$NVV2 QMI=$QMI2 mmcli=$MMV2（三处一致, 二次确认）"
 			exit 0
 		fi
 	else

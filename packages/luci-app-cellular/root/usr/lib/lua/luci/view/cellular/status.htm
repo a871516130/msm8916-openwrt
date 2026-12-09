@@ -340,30 +340,28 @@
         .. esc(translate("idle - start a write to see each step")) .. "</span></div>"
 
     -- IMEI 备份 / 还原：
-    -- 下载 → cellular_imei_backup 端点直接另存文件（GET，可选 act=regen 强制重生成）；
-    -- 上传 → multipart 文件字段 backup，控制器解析出 IMEI 后交 imei-write-flow 后台写入。
+    -- 下载 → cellular_imei_backup 端点（?act=regen 强制重新生成）直接另存
+    -- 打包的 NV 分区归档；上传 → multipart 字段 backup，交 imei-nv-restore.sh
+    -- 后台写回 NV 并做三处验证（进度沿用下方轮询）。
     h3(translate("IMEI backup & restore"))
     out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Backup")) .. "</label>"
         .. "<a class=\"btn\" href=\""
-        .. esc(luci.dispatcher.build_url("admin", "status", "cellular_imei_backup"))
-        .. "\">" .. esc(translate("Download latest backup")) .. "</a>"
-        .. "<a class=\"btn\" href=\""
         .. esc(luci.dispatcher.build_url("admin", "status", "cellular_imei_backup") .. "?act=regen")
-        .. "\">" .. esc(translate("Create new backup and download")) .. "</a>"
+        .. "\">" .. esc(translate("Download NV partition backup")) .. "</a>"
         .. "<span class=\"hint\">"
-        .. esc(translate("Latest backup: IMEI %s (created %s). The file records the IMEI read from NV item 550, QMI DMS and ModemManager.")
-            :format(d.imei_backup_imei or "--", d.imei_backup_date or "--"))
+        .. esc(translate("Backup packages the NV partitions fsg/modemst1/modemst2 (NV item 550 lives there). Latest backup: %s (IMEI %s).")
+            :format(d.nv_backup_latest or "--", d.nv_backup_imei or "--"))
         .. "</span></div>"
 
     out[#out + 1] = "<form method=\"post\" action=\"\" enctype=\"multipart/form-data\">"
         .. "<input type=\"hidden\" name=\"act\" value=\"restore\" />"
         .. "<div class=\"row\"><label>" .. esc(translate("Restore from backup file")) .. "</label>"
-        .. "<input type=\"file\" name=\"backup\" accept=\".txt,.bak,text/plain\""
+        .. "<input type=\"file\" name=\"backup\" accept=\".gz,.tgz,application/gzip\""
         .. " required=\"required\" />"
         .. "<button type=\"submit\" class=\"btn primary\">"
-        .. esc(translate("Restore IMEI")) .. "</button></div>"
+        .. esc(translate("Restore NV backup")) .. "</button></div>"
         .. "<span class=\"hint\">"
-        .. esc(translate("Upload the file downloaded above; the IMEI stored in it is written back step by step with progress shown below."))
+        .. esc(translate("Upload the archive downloaded above; the NV partitions are written back and the modem is reset, then NV550/QMI/mmcli are verified."))
         .. "</span></form>"
 
     write("<div class=\"mmm-page\">" .. table.concat(out) .. "</div>")
