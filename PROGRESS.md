@@ -131,7 +131,7 @@
   - **imei-write-flow step7**：最终验证从 NV/QMI 两处改为 **NV550+QMI+mmcli 三处一致**（二次确认），`done` 行列出三处观测值。
   - **页面**：备份/还原区改为单备份+单还原按钮，提示显示"最新备份：<归档名>（IMEI <xxx>）"；新增 po 条目（下载 NV 分区备份/还原 NV 备份/两段提示），补 `Cellular Network` 标题与去括号的 `idle - ...` 空闲文案（此二串此前漏翻显示英文）。
   - **设备端到端测试全通过**：①备份端点桩测试生成正确 gzip 归档（manifest 三处 sha256 一致、imei=868408030580001）；②非法归档拦截（非 tar.gz / 缺 manifest / 大小不符 三种均 `error` 且 NV 未动）；③写测试值 `868408030580779` → `done: ✅ ... 验证: NV550=QMI=mmcli=868408030580779（三处一致, 二次确认）`；④恢复备份 → `done: ✅ NV 已恢复；验证: NV550=QMI=mmcli=868408030580001（三处一致）`，rmtfs 重启、modem running、无残留进程、mmcli state=registered。⑤页面 `setlanguage("zh-cn")` 桩渲染全中文，单备份+单还原按钮正确。
-  - 构建 r11（含以上），重打包刷机包（见下方）；提交 openwrt `3a9323b`、父 `4b62001`（i18n 修复另提交 `74c49a4`/`9b4621f`）。
+  - 构建 r11（含以上），重打包刷机包 `/tmp/opencode/mf32lt-flash-final.tar.gz`（183,610,393 B，sha256 `e9f51d9b2b059fff8f666ca5841add5111cbf293f9771c9da49b971187461ee7`，包内 system.img sha256 `83a1047cdb99476a694228cb522375724a049dee6bdab67d3306662c7b00d2c1`，sha256sums 12 项全 OK）；提交 openwrt `3a9323b`、父 `4b62001`（i18n 修复另提交 `74c49a4`/`9b4621f`）。
 
 ## 2026-11-21 会话摘要（历史）
 
