@@ -337,7 +337,7 @@
     -- imei-write-flow 每步写一条到 /tmp/imei-progress）。
     out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Write progress")) .. "</label>"
         .. "<span id=\"imei-progress\" class=\"imei-progress\">"
-        .. esc(translate("(idle - start a write to see each step)")) .. "</span></div>"
+        .. esc(translate("idle - start a write to see each step")) .. "</span></div>"
 
     -- IMEI 备份 / 还原：
     -- 下载 → cellular_imei_backup 端点直接另存文件（GET，可选 act=regen 强制重生成）；

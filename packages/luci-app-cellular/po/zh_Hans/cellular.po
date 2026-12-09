@@ -8,6 +8,9 @@ msgstr ""
 msgid "Cellular Network (Advanced)"
 msgstr "蜂窝网络(高级)"
 
+msgid "Cellular Network"
+msgstr "蜂窝网络"
+
 msgid "Modem"
 msgstr "Modem"
 
