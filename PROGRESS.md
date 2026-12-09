@@ -138,6 +138,10 @@
   - 单元测试：Lua/awk 两版对 `868408030580779`/`868408030580001`/`490154203237518` 均合法（Python 复核，手算易错——两个设备 IMEI 均满足 Luhn），校验位差 1（`...772`）均拦截。设备实测：非法/14 位均 `error` 退出码 1、NV 未被动（仍 `868408030580001`）。
   - 提交 openwrt `17a5709`、父 `823cb6d`（另含 placeholder 改动）。
   - 构建 r12，重打包刷机包 `/tmp/opencode/mf32lt-flash-final.tar.gz`（183,611,634 B，sha256 `4e4ca3b6679966a3ca291c070837615d87469dc2bf888eacad5ac88b0a7e7b9b`，包内 system.img sha256 `a45c37c04e29365d989c550bd4f23b8dfc6dd0879aee4e6442bfc473274cf024`，sha256sums 12 项全 OK）；镜像内 controller/flow 含 luhn_ok、status.htm 无测试值、lmo 含"输入 15 位 IMEI"。
+- **2026-12-09（四）用户报告另一台设备还原 NV 分区 Runtime error**：`cellular.lua:562 attempt to call method 'sub' (a nil value)`。根因：**另一台设备是 ucode 版 LuCI**（错误堆栈含 `dispatcher.uc`/`runtime.uc`/`ucodebridge.lua`），其 `luci.http.formvalue("backup")` 对 multipart 文件字段返回**表**（文件对象）而非字符串内容，`data:sub(1,2)` 报 nil（表无 sub 方法；非 nil 因此 `not data` 未拦截）。
+  - 修复（跨版本兼容）：`action_status` 开头先注册 `luci.http.setfilehandler` 捕获 `backup` 内容（multipart 惰性解析——act 等普通字段先读、backup 文件字段后读，故须在 `formvalue("act")` 前注册）；restore 分支取值优先级：setfilehandler 捕获内容 > formvalue 返回 string（本版）> formvalue 返回表（提取 `.data/.value/.content` 或读 `.file/.tmpfile`）> formvalue 触发惰性解析后再取捕获内容。任一来源都先校验 gzip magic（`1f 8b`）才写文件并启动恢复脚本。
+  - 桩测试 7/7：string / 表{data} / 表{file} / 表无内容+回调填充 / 无文件拦截 / 非 gzip 拦截 全通过（设备1 上用 Lua 桩模拟三种 formvalue 返回 + setfilehandler 惰性触发）。
+  - 构建 r13；提交 openwrt `2ddceb3`、父 `59f6c20`。
 
 ## 2026-11-21 会话摘要（历史）
 
