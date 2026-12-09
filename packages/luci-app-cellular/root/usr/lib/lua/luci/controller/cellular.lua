@@ -521,6 +521,18 @@ local function collect(has_sim)
 end
 
 function action_status()
+	-- 先注册文件上传回调（multipart 惰性解析：act 等普通字段先读到，
+	-- backup 文件字段后读到，故须在 formvalue("act") 前注册）。
+	-- 兼容不同 LuCI 版本对 formvalue("backup") 的差异返回（string/表/nil）：
+	-- setfilehandler 捕获是最稳的跨版本方式（ucode/lua 版 LuCI 均支持）。
+	local upload_data
+	if luci.http.setfilehandler then
+		luci.http.setfilehandler(function(meta, chunk, eof)
+			if meta and meta.name == "backup" and chunk and chunk ~= "" then
+				upload_data = (upload_data or "") .. tostring(chunk)
+			end
+		end)
+	end
 	local act = luci.http.formvalue("act")
 	local msg
 
@@ -552,12 +564,33 @@ function action_status()
 	end
 
 	-- 还原 NV 备份：页面 multipart 上传备份归档（字段名 backup）。
-	-- 本版本 luci-lib-base 的 formvalue() 对文件字段直接返回文件内容。
+	-- 兼容不同 LuCI 版本：优先用 action_status 开头 setfilehandler 捕获的内容；
+	-- 否则 formvalue("backup") 可能返回 string（本版直接给文件内容）或表
+	-- （某些 LuCI 版本返回文件对象：.data/.value/.content 或 .file/.tmpfile 路径）。
 	-- 先校验是 gzip 归档（magic 1f 8b），再交给 imei-nv-restore.sh 后台
 	-- 写回并做三处验证；进度由 cellular_imei_progress 端点显示。
 	if act == "restore" then
-		local data = luci.http.formvalue("backup")
+		local data = upload_data
 		if not data or data == "" then
+			local v = luci.http.formvalue("backup")
+			if type(v) == "string" then
+				data = v
+			elseif type(v) == "table" then
+				data = v.data or v.value or v.content
+				if (not data or data == "") and v.file then
+					local fh = io.open(v.file, "rb")
+					if fh then data = fh:read("*a"); fh:close() end
+				end
+				if (not data or data == "") and v.tmpfile then
+					local fh = io.open(v.tmpfile, "rb")
+					if fh then data = fh:read("*a"); fh:close() end
+				end
+			end
+			-- formvalue("backup") 会触发惰性 multipart 解析，setfilehandler 回调
+			-- 可能刚填充 upload_data；此时再取一次（覆盖表无内容字段的情况）。
+			if not data or data == "" then data = upload_data end
+		end
+		if not data or data == "" or type(data) ~= "string" then
 			msg = luci.util.urlencode("还原失败: 未收到备份文件（请选择文件后上传）")
 		elseif data:sub(1, 2) ~= "\31\139" then
 			msg = luci.util.urlencode("还原失败: 上传的文件不是 NV 备份归档（gzip，请用本页\"备份\"下载的包）")
