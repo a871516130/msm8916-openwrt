@@ -22,6 +22,24 @@ function index()
 	-- act=regen 时重新生成备份再下载。
 	entry({"admin", "status", "cellular_imei_backup"},
 	      call("action_imei_backup"), nil, 11)
+	-- QCN 刷入进度端点：页面 JS 轮询 /tmp/qcn-progress（qcn-flash 每步写
+	-- 一条），显示"校验→解析→备份→写NV→写EFS→等同步→复位验证"的逐步状态。
+	entry({"admin", "status", "cellular_qcn_progress"},
+	      call("action_qcn_progress"), nil, 11)
+end
+
+-- 读取 QCN 刷入流程进度（qcn-flash 写入 /tmp/qcn-progress）。
+-- 纯文本返回，供页面 XHR 轮询；无进度时返回 "idle"。
+function action_qcn_progress()
+	luci.http.prepare_content("text/plain; charset=utf-8")
+	local f = io.open("/tmp/qcn-progress", "r")
+	if not f then
+		luci.http.write("idle")
+		return
+	end
+	local d = f:read("*a")
+	f:close()
+	luci.http.write(d and d:gsub("%s+$", "") or "idle")
 end
 
 -- 读取 IMEI 写入流程进度（imei-write-flow 写入 /tmp/imei-progress）。
@@ -541,22 +559,47 @@ function action_status()
 	-- "Bad Gateway / The process did not produce any response"。故在回调里
 	-- 逐块 io.write 到临时文件，内存峰值只有一块。
 	local RESTORE_TMP = "/tmp/luci-nv-restore.tar.gz"
-	local upload_received = false
-	local ufh
+	local QCN_TMP = "/tmp/luci-qcn-upload.qcn"
+	-- 上传字段名 → 本地落盘路径（NV 备份归档 / QCN 文件共用同一套流式落盘）
+	local UP_PATH = { backup = RESTORE_TMP, qcn = QCN_TMP }
+	local upload_received = {}
+	local ufh = {}
 	if luci.http.setfilehandler then
 		luci.http.setfilehandler(function(meta, chunk, eof)
-			if (not meta or meta.name == "backup") and type(chunk) == "string" and chunk ~= "" then
-				if not ufh then ufh = io.open(RESTORE_TMP, "wb") end
-				if ufh then
-					ufh:write(chunk)
-					upload_received = true
+			local name = meta and meta.name
+			local path = name and UP_PATH[name]
+			if not path then return end
+			if type(chunk) == "string" and chunk ~= "" then
+				if not ufh[path] then ufh[path] = io.open(path, "wb") end
+				if ufh[path] then
+					ufh[path]:write(chunk)
+					upload_received[name] = true
 				end
 			end
-			if eof and ufh then
-				ufh:close()
-				ufh = nil
+			if eof and ufh[path] then
+				ufh[path]:close()
+				ufh[path] = nil
 			end
 		end)
+	end
+	-- 回退读取：某些 LuCI 版本不回调 setfilehandler，此时 formvalue 返回
+	-- string，或文件对象表（.data/.value/.content，或 .file/.tmpfile 路径）。
+	local function read_upload(field)
+		local v = luci.http.formvalue(field)
+		if type(v) == "string" then return v end
+		if type(v) == "table" then
+			local data = v.data or v.value or v.content
+			if (not data or data == "") and v.file then
+				local fh = io.open(v.file, "rb")
+				if fh then data = fh:read("*a"); fh:close() end
+			end
+			if (not data or data == "") and v.tmpfile then
+				local fh = io.open(v.tmpfile, "rb")
+				if fh then data = fh:read("*a"); fh:close() end
+			end
+			return data
+		end
+		return nil
 	end
 	local act = luci.http.formvalue("act")
 	local msg
@@ -608,26 +651,12 @@ function action_status()
 				msg = luci.util.urlencode("NV 备份还原已启动（后台分步执行；完成后显示 NV550/QMI/mmcli 三处验证结果）")
 			end
 		end
-		if upload_received then
+		if upload_received["backup"] then
 			-- 流式落盘路径：setfilehandler 已把内容逐块写入临时文件。
 			launch_restore()
 		else
 			-- 回退路径：setfilehandler 未被触发（某些 LuCI 版本）。
-			local v = luci.http.formvalue("backup")
-			local data
-			if type(v) == "string" then
-				data = v
-			elseif type(v) == "table" then
-				data = v.data or v.value or v.content
-				if (not data or data == "") and v.file then
-					local fh = io.open(v.file, "rb")
-					if fh then data = fh:read("*a"); fh:close() end
-				end
-				if (not data or data == "") and v.tmpfile then
-					local fh = io.open(v.tmpfile, "rb")
-					if fh then data = fh:read("*a"); fh:close() end
-				end
-			end
+			local data = read_upload("backup")
 			if not data or data == "" or type(data) ~= "string" then
 				msg = luci.util.urlencode("还原失败: 未收到备份文件（请选择文件后上传）")
 			else
@@ -638,6 +667,61 @@ function action_status()
 					f:write(data)
 					f:close()
 					launch_restore()
+				end
+			end
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)
+		return
+	end
+
+	-- QCN 刷入：页面 multipart 上传 .qcn（字段名 qcn）。流式落盘到 QCN_TMP
+	-- 后校验 OLE2 签名，再交给 /usr/sbin/qcn-flash 后台分步执行：
+	-- 校验→解析→备份当前NV→写NV→写EFS→等EFS同步落盘→复位验证，
+	-- 每步成功才进入下一步；进度由 cellular_qcn_progress 端点显示。
+	if act == "qcnflash" then
+		local function launch_qcn()
+			local fh = io.open(QCN_TMP, "rb")
+			local magic = fh and fh:read(8)
+			local size = fh and fh:seek("end")
+			if fh then fh:close() end
+			if not magic or magic ~= "\208\207\17\224\161\177\26\225" then
+				msg = luci.util.urlencode("QCN 刷入失败: 上传的不是 QCN 文件（OLE2 签名不符）")
+			elseif not size or size < 512 then
+				msg = luci.util.urlencode("QCN 刷入失败: 文件过小")
+			else
+				local opts = ""
+				if luci.http.formvalue("keep_bandpref") == "1" then
+					opts = opts .. " --keep-bandpref"
+				else
+					opts = opts .. " --no-keep-bandpref"
+				end
+				if luci.http.formvalue("keep_imei") == "1" then
+					opts = opts .. " --keep-imei"
+				else
+					opts = opts .. " --no-keep-imei"
+				end
+				local scope = luci.http.formvalue("efs_scope") or "rfnv"
+				if scope == "all" then opts = opts .. " --all-efs"
+				elseif scope == "none" then opts = opts .. " --no-efs"
+				else opts = opts .. " --rfnv" end
+				luci.sys.exec("/usr/sbin/qcn-flash %s %s >/dev/null 2>&1 &" % { QCN_TMP, opts })
+				msg = luci.util.urlencode("QCN 刷入已启动（后台分步执行，页面下方逐步显示每步状态）")
+			end
+		end
+		if upload_received["qcn"] then
+			launch_qcn()
+		else
+			local data = read_upload("qcn")
+			if not data or data == "" or type(data) ~= "string" then
+				msg = luci.util.urlencode("QCN 刷入失败: 未收到 QCN 文件（请选择文件后上传）")
+			else
+				local f = io.open(QCN_TMP, "wb")
+				if not f then
+					msg = luci.util.urlencode("QCN 刷入失败: 无法保存上传文件")
+				else
+					f:write(data)
+					f:close()
+					launch_qcn()
 				end
 			end
 		end
@@ -778,6 +862,12 @@ function action_status()
 			"tar xzf " .. _lb .. " manifest.txt -O 2>/dev/null | sed -n 's/^imei=//p'") or ""
 		d.nv_backup_imei = _mi:gsub("%s+$", "")
 	end
+
+	-- 最新一次 QCN 刷入前的 NV 分区备份（自动生成，可用于回滚），供页面提示。
+	d.qcn_backup_latest = ""
+	local _qb = (luci.sys.exec(
+		"ls -1t /root/qcn-backups/pre-flash-*.tar.gz 2>/dev/null | head -1") or ""):gsub("%s+$", "")
+	if _qb ~= "" then d.qcn_backup_latest = _qb:match("([^/]+)$") or _qb end
 
 	-- 当前强制运营商配置（运营商配置下拉），缺省 auto
 	d.force_carrier = "auto"

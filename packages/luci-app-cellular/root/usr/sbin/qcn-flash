@@ -1,0 +1,261 @@
+#!/bin/sh
+# qcn-flash - 把 QPST QCN 备份刷入 modem（NV 项 + 可选 EFS 校准）
+#
+# 由 LuCI 的 "QCN 刷入" 动作后台启动；页面轮询 /tmp/qcn-progress 看每步进度。
+#
+# 用法:
+#   qcn-flash <file.qcn> [选项]
+#     --keep-bandpref     不写 NV 6828（保留当前 LTE 频段偏好，默认）
+#     --no-keep-bandpref  允许 QCN 覆盖 NV 6828
+#     --keep-imei         不写 NV 550（保留当前 IMEI，默认）
+#     --no-keep-imei      允许 QCN 覆盖 NV 550
+#     --rfnv              写 /nv/item_files/rfnv/*（RF 校准，默认）
+#     --all-efs           写 QCN 内全部 EFS 文件（含非校准项）
+#     --no-efs            只写 NV 项，不写 EFS
+#
+# 流程（每步成功才进入下一步，任一步失败即停）:
+#   step1  校验 QCN（OLE 签名/大小）
+#   step2  解析 QCN（qcn-parse.lua）→ NV 项 + EFS 文件
+#   step3  备份当前 NV 分区（fsg/modemst1/modemst2）供回滚
+#   step4  写 NV 项（逐项 VERIFY: MATCH）
+#   step5  写 EFS 文件（逐项 read-back MATCH）
+#   step6  等待 modem EFS 同步落盘（轮询 modemst1/2 md5，关键！）
+#   step7  复位 modem 并验证（NV6828 / IMEI 三处 / 能力表 / 抽样 rfnv）
+#   done
+#
+# 持久化机制: NV/EFS 写入先进 modem 的 RAM EFS 缓存，只有固件自己的 EFS
+# sync 定时器（实测 120~150s）触发后才刷到 modemst 分区。早重启会丢写，
+# 所以 step6 必须等到分区 md5 变化。
+
+PROG=/tmp/qcn-progress
+PIDF=/var/run/imei-flow.pid          # 与 imei-write-flow / imei-nv-restore 共用锁
+LOG=/root/qcn-flash.log
+WORK=/tmp/qcn-work
+NV_PARTS="fsg modemst1 modemst2"
+NV_SIZE=1572864
+BACKUP_DIR=/root/qcn-backups
+PARSER=/usr/libexec/qcn-parse.lua
+
+QCN="$1"
+[ -n "$QCN" ] || { echo "error: 未指定 QCN 文件" > "$PROG"; exit 1; }
+shift
+
+KEEP_BANDPREF=1
+KEEP_IMEI=1
+EFS_MODE=rfnv
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--keep-bandpref) KEEP_BANDPREF=1 ;;
+		--no-keep-bandpref) KEEP_BANDPREF=0 ;;
+		--keep-imei) KEEP_IMEI=1 ;;
+		--no-keep-imei) KEEP_IMEI=0 ;;
+		--rfnv) EFS_MODE=rfnv ;;
+		--all-efs) EFS_MODE=all ;;
+		--no-efs) EFS_MODE=none ;;
+	esac
+	shift
+done
+
+TAB=$(printf '\t')
+
+# 单实例锁：避免与 IMEI 写入 / NV 还原 / 另一次 QCN 刷入并发
+if [ -e "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then
+	echo "busy: $(cat "$PIDF")" > "$PROG"
+	exit 1
+fi
+echo $$ > "$PIDF"
+trap 'rm -f "$PIDF"' EXIT
+
+: > "$LOG"
+set_step() { echo "$1" > "$PROG"; echo "[$(date +%H:%M:%S)] $1" >> "$LOG"; }
+fail() {
+	set_step "error: $1"
+	echo "[$(date +%H:%M:%S)] ERROR: $1" >> "$LOG"
+	rm -f "$WORK"/_nv_*.bak.* 2>/dev/null
+	exit 1
+}
+
+md5p() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
+
+# ---------------------------------------------------------------- step1
+set_step "step1: 校验 QCN 文件（OLE 签名/大小）..."
+[ -f "$QCN" ] || fail "QCN 文件不存在: $QCN"
+MAGIC=$(od -An -tx1 -N8 "$QCN" 2>/dev/null | tr -d ' \n')
+[ "$MAGIC" = "d0cf11e0a1b11ae1" ] || fail "不是有效的 QCN 文件（OLE2 签名不符）"
+SZ=$(wc -c < "$QCN" | tr -d ' ')
+[ "$SZ" -ge 512 ] || fail "QCN 文件过小（$SZ 字节）"
+[ "$SZ" -le 33554432 ] || fail "QCN 文件过大（$SZ 字节，上限 32MB）"
+set_step "step1-done: ✅ QCN 校验通过（$SZ 字节）"
+
+# ---------------------------------------------------------------- step2
+set_step "step2: 解析 QCN（NV 项 / EFS 文件）..."
+rm -rf "$WORK"; mkdir -p "$WORK" || fail "无法创建临时目录 $WORK"
+case "$EFS_MODE" in
+	rfnv) PARSER_FLAG="--rfnv" ;;
+	all) PARSER_FLAG="--all-efs" ;;
+	*) PARSER_FLAG="" ;;
+esac
+OUT=$(lua "$PARSER" "$QCN" "$WORK" $PARSER_FLAG 2>&1)
+RC=$?
+[ $RC -eq 0 ] || fail "解析失败: $(echo "$OUT" | tail -1)"
+[ -f "$WORK/meta.txt" ] || fail "解析未生成 meta.txt"
+. "$WORK/meta.txt" 2>/dev/null
+NV_COUNT=${nv_count:-0}
+EFS_COUNT=${efs_count:-0}
+[ "$NV_COUNT" -gt 0 ] || fail "QCN 中没有 NV 项"
+if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -le 0 ]; then
+	[ "$EFS_MODE" = "rfnv" ] && EFS_MODE=none   # 该 QCN 无 rfnv，跳过 EFS
+fi
+set_step "step2-done: ✅ 解析完成（NV $NV_COUNT 项，EFS $EFS_COUNT 个，bandpref=0x${bandpref:-?}）"
+
+# ---------------------------------------------------------------- step3
+set_step "step3: 备份当前 NV 分区（回滚用）..."
+mkdir -p "$BACKUP_DIR"
+TS=$(date +%Y%m%d-%H%M%S)
+STAGE="$WORK/preflash"
+mkdir -p "$STAGE"
+CUR_IMEI=$(imei-tool verify 2>/dev/null | sed -n 's/^NV 550: *\([0-9]*\).*/\1/p')
+for p in $NV_PARTS; do
+	DEV="/dev/disk/by-partlabel/$p"
+	[ -b "$DEV" ] || fail "$p 分区设备不存在"
+	dd if="$DEV" of="$STAGE/$p.img" bs=512 count=$((NV_SIZE / 512)) 2>/dev/null \
+		|| fail "备份 $p 分区失败"
+	[ "$(wc -c < "$STAGE/$p.img")" -eq "$NV_SIZE" ] || fail "$p 备份大小异常"
+done
+# manifest 与页面"还原 NV 备份"格式兼容（sha256 + 大小 + imei）
+{
+	echo "# MF32LT-NV-BACKUP v1"
+	for p in $NV_PARTS; do
+		h=$(sha256sum "$STAGE/$p.img" 2>/dev/null | cut -d' ' -f1)
+		echo "$p.img  $h  $NV_SIZE"
+	done
+	echo "imei=$CUR_IMEI"
+	echo "created_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "$STAGE/manifest.txt"
+BK="$BACKUP_DIR/pre-flash-$TS.tar.gz"
+tar czf "$BK" -C "$STAGE" fsg.img modemst1.img modemst2.img manifest.txt 2>/dev/null \
+	|| fail "打包 NV 备份失败"
+rm -rf "$STAGE"
+ls -1t "$BACKUP_DIR"/pre-flash-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
+P4_BASE=$(md5p /dev/mmcblk0p4)
+P5_BASE=$(md5p /dev/mmcblk0p5)
+set_step "step3-done: ✅ 已备份当前 NV → $(basename "$BK")"
+
+# ---------------------------------------------------------------- step4
+SKIP_NOTE=""
+[ "$KEEP_BANDPREF" = "1" ] && SKIP_NOTE="$SKIP_NOTE 保留bandpref"
+[ "$KEEP_IMEI" = "1" ] && SKIP_NOTE="$SKIP_NOTE 保留IMEI"
+set_step "step4: 写入 NV 项（0/$NV_COUNT）$SKIP_NOTE..."
+NV_OK=0; NV_BAD=0; NV_SKIP=0
+N=0
+while IFS=' ' read -r id hex; do
+	[ -n "$id" ] || continue
+	N=$((N + 1))
+	if [ "$KEEP_BANDPREF" = "1" ] && [ "$id" = "6828" ]; then
+		NV_SKIP=$((NV_SKIP + 1)); continue
+	fi
+	if [ "$KEEP_IMEI" = "1" ] && [ "$id" = "550" ]; then
+		NV_SKIP=$((NV_SKIP + 1)); continue
+	fi
+	if diag_nv write "$id" "$hex" </dev/null 2>&1 | grep -q "VERIFY: MATCH"; then
+		NV_OK=$((NV_OK + 1))
+	else
+		NV_BAD=$((NV_BAD + 1))
+		echo "  NV $id FAILED" >> "$LOG"
+	fi
+	if [ $((N % 50)) -eq 0 ]; then
+		set_step "step4: 写入 NV 项（$N/$NV_COUNT，成功 $NV_OK 失败 $NV_BAD）..."
+	fi
+done < "$WORK/nv.txt"
+[ "$NV_OK" -gt 0 ] || fail "NV 项全部写入失败"
+set_step "step4-done: ✅ NV 写入完成（成功 $NV_OK，失败 $NV_BAD，跳过 $NV_SKIP）"
+
+# ---------------------------------------------------------------- step5
+EFS_OK=0; EFS_BAD=0
+if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
+	set_step "step5: 写入 EFS 文件（0/$EFS_COUNT）..."
+	M=0
+	# 在 WORK 内执行：diag_efs 的 .bak 预写备份落在当前目录，随 WORK 一起清理
+	cd "$WORK" || fail "无法进入 $WORK"
+	while IFS="$TAB" read -r idx path; do
+		[ -n "$idx" ] || continue
+		M=$((M + 1))
+		if diag_efs put "efs/$idx" "$path" --force </dev/null 2>/dev/null | grep -q "MATCH"; then
+			EFS_OK=$((EFS_OK + 1))
+		else
+			EFS_BAD=$((EFS_BAD + 1))
+			echo "  EFS $path FAILED" >> "$LOG"
+		fi
+		if [ $((M % 25)) -eq 0 ]; then
+			set_step "step5: 写入 EFS 文件（$M/$EFS_COUNT，成功 $EFS_OK 失败 $EFS_BAD）..."
+		fi
+	done < "$WORK/efs.list"
+	set_step "step5-done: ✅ EFS 写入完成（成功 $EFS_OK，失败 $EFS_BAD）"
+else
+	set_step "step5-done: ✅ 未写入 EFS（本次未选择或 QCN 无 EFS）"
+fi
+
+# ---------------------------------------------------------------- step6
+set_step "step6: 等待 modem EFS 同步落盘（关键，最长 300s）..."
+P4_NOW=$(md5p /dev/mmcblk0p4)
+P5_NOW=$(md5p /dev/mmcblk0p5)
+SYNCED=0
+i=0
+while [ $i -lt 60 ]; do
+	i=$((i + 1))
+	sleep 5
+	P4_NOW=$(md5p /dev/mmcblk0p4)
+	P5_NOW=$(md5p /dev/mmcblk0p5)
+	if [ "$P4_NOW" != "$P4_BASE" ] || [ "$P5_NOW" != "$P5_BASE" ]; then
+		SYNCED=1
+		break
+	fi
+	if [ $((i % 6)) -eq 0 ]; then
+		set_step "step6: 等待 EFS 同步（已 $((i * 5))s，modemst md5 尚未变化）..."
+	fi
+done
+[ "$SYNCED" = "1" ] || fail "等待 EFS 同步超时（300s 内 modemst 分区未变化，写入可能未持久化）"
+SYNC_SEC=$((i * 5))
+set_step "step6-done: ✅ EFS 已同步落盘（约 ${SYNC_SEC}s，modemst 分区已更新）"
+
+# ---------------------------------------------------------------- step7
+set_step "step7: 复位 modem 并验证..."
+# 顺序很重要：先复位 modem，再重启 ModemManager 让它重新探测。
+# 若反过来（先重启 MM 再停 modem），MM 会在探测途中丢失对象，可能一直
+# 报 "No modems were found" 直到整机重启。
+timeout 5 sh -c 'echo stop > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
+sleep 3
+timeout 5 sh -c 'echo start > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
+sleep 3
+timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
+
+# 等 modem 重新上线；若 60s 仍未上线，再重启一次 MM 兜底
+i=0
+while [ $i -lt 30 ]; do
+	i=$((i + 1))
+	sleep 5
+	mmcli -L 2>/dev/null | grep -q "/Modem/" && break
+	[ $i -eq 12 ] && timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
+done
+
+BP=$(diag_nv read 6828 2>/dev/null | sed -n 's/^0000  \([0-9a-f][0-9a-f]\) \([0-9a-f][0-9a-f]\).*/\1 \2/p')
+IMEI_LINE=$(timeout 45 imei-tool verify 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g')
+CAPS=$(timeout 20 qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities 2>/dev/null \
+	| sed -n "s/.*LTE bands: '\([^']*\)'.*/\1/p")
+RFNV=""
+if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
+	SAMPLE=$(sed -n "1s/^[0-9]*${TAB}//p" "$WORK/efs.list")
+	if [ -n "$SAMPLE" ]; then
+		RFNV=$(diag_efs stat "$SAMPLE" 2>/dev/null | sed -n 's/.*size=\([0-9]*\).*/\1/p')
+	fi
+fi
+
+[ -n "$BP" ] || fail "验证失败：读不到 NV 6828"
+[ -n "$CAPS" ] || CAPS="(未取到)"
+echo "  IMEI: $IMEI_LINE" >> "$LOG"
+set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS $EFS_OK/$EFS_COUNT（失败 $EFS_BAD）| 同步 ${SYNC_SEC}s | NV6828=$BP | LTE能力=$CAPS${RFNV:+ | 抽样rfnv=${RFNV}B}"
+
+# 成功：清理工作目录（保留日志与 NV 备份）
+rm -rf "$WORK"
+exit 0

@@ -339,3 +339,48 @@ msgstr "理论依据"
 
 msgid "LTE Cat4, 20 MHz (theoretical)"
 msgstr "LTE Cat4，20 MHz（理论）"
+
+msgid "QCN flash (NV / EFS)"
+msgstr "QCN 刷入（NV / EFS）"
+
+msgid "QCN file"
+msgstr "QCN 文件"
+
+msgid "Keep current LTE band preference"
+msgstr "保留当前 LTE 频段偏好"
+
+msgid "Do not write NV 6828, so the current band preference (including TDD) is preserved."
+msgstr "不写 NV 6828，保留当前频段偏好（含 TDD 频段）。"
+
+msgid "Keep current IMEI"
+msgstr "保留当前 IMEI"
+
+msgid "Do not write NV 550, so the current IMEI is preserved."
+msgstr "不写 NV 550，保留当前 IMEI。"
+
+msgid "EFS scope"
+msgstr "EFS 范围"
+
+msgid "RF calibration only (/nv/item_files/rfnv)"
+msgstr "仅 RF 校准（/nv/item_files/rfnv）"
+
+msgid "All EFS files"
+msgstr "全部 EFS 文件"
+
+msgid "NV items only"
+msgstr "仅 NV 项"
+
+msgid "Flash QCN"
+msgstr "刷入 QCN"
+
+msgid "Steps: validate -> parse -> back up NV -> write NV -> write EFS -> wait for modem EFS sync -> reset and verify. Each step must succeed before the next starts."
+msgstr "步骤：校验 → 解析 → 备份当前 NV → 写 NV → 写 EFS → 等 modem EFS 同步落盘 → 复位并验证。每一步成功后才会进入下一步。"
+
+msgid "A pre-flash NV partition backup is created automatically (latest: %s)."
+msgstr "刷入前会自动备份当前 NV 分区（最近一次：%s）。"
+
+msgid "QCN flash progress"
+msgstr "QCN 刷入进度"
+
+msgid "idle - start a flash to see each step"
+msgstr "空闲 —— 开始刷入后可看到每步状态"

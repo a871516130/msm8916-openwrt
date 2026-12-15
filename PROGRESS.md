@@ -413,6 +413,31 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   - §6.1 重写为**持久化关键章节**（`sync` 不够 → 轮询 modemst1 md5 → 再重启；含实测时间表）。
   - 新增 **§9「能力表来自持久化 NV 6828，不是固件常量」**（症状、机制、实测证明、QCN 恢复与 `rfnv` 说明）。
 
+### QCN 刷入功能（高级蜂窝网络页）
+
+新增「QCN 刷入」：上传 `.qcn` 即把 QPST QCN 备份刷入 modem（NV 项 + 可选 EFS 校准），与「备份 NV 分区」同样**逐步执行、每步成功才进下一步、页面显示进度**。
+
+- **设备端解析器** `packages/luci-app-cellular/root/usr/libexec/qcn-parse.lua`（纯 Lua 5.1，无新依赖）：
+  - 自实现 OLE2/CFB 读取（FAT/DIFAT/miniFAT/ministream/目录红黑树）。
+  - `NV_ITEM_ARRAY` = 136 字节/项：`88 00 01 00` + u32 item_id + 128B 数据。
+  - EFS = `EFS_Dir`/`EFS_Data` 存储成对；子流名（如 `0000007F`）为文件 ID，`EFS_Dir/<id>` 存路径（部分含 8 字节头），`EFS_Data/<id>` 存数据。
+  - 实测 `868408030580779.qcn`：NV 1294 项、rfnv 1169 个、跳过非 rfnv 310 个；解析 1.5s。
+- **刷入脚本** `packages/luci-app-cellular/root/usr/sbin/qcn-flash`（sh，进度写 `/tmp/qcn-progress`，与 `imei-write-flow`/`imei-nv-restore.sh` 共用 `/var/run/imei-flow.pid` 单实例锁）：
+  1. 校验 OLE 签名/大小
+  2. `qcn-parse.lua` 解析 → NV/EFS
+  3. **自动备份当前 NV 分区**（fsg/modemst1/modemst2 → `/root/qcn-backups/pre-flash-*.tar.gz`，含 manifest，可直接用页面「还原 NV 备份」回滚）
+  4. 写 NV（逐项 `diag_nv write`，依赖其内置 `VERIFY: MATCH`）
+  5. 写 EFS（`diag_efs put --force`，逐项 read-back MATCH；在 `/tmp/qcn-work` 内执行，使 diag_efs 的 `.bak` 预写备份随工作目录清理，不污染 EFS）
+  6. **等 EFS 同步落盘**（轮询 modemst1/2 md5，最长 300s；这是本会话确认的持久化关键，早重启会丢写）
+  7. 复位 modem（先 `remoteproc stop/start` 再 `modemmanager restart`，否则 MM 可能一直 "No modems were found"）并验证 NV6828 / IMEI 三处 / 能力表 / 抽样 rfnv
+- **选项**（页面复选框）：`保留当前 LTE 频段偏好（跳过 NV 6828）`、`保留当前 IMEI（跳过 NV 550）`，EFS 范围 = 仅 rfnv / 全部 EFS / 仅 NV。默认保留频段偏好与 IMEI。
+- **控制器** `cellular.lua`：新增 `cellular_qcn_progress` 端点；`setfilehandler` 改为按字段名路由（`backup`/`qcn`）流式落盘；新增 `act=qcnflash`（校验 OLE 签名后后台启动）。
+- **视图** `status.htm`：新增 QCN 段 + 进度框；轮询 JS 泛化为 `pollBox()`，同时驱动 IMEI 与 QCN 两个进度框。
+- **实测（MF32LT）**：
+  - `mf32.qcn`：NV 496/529 成功（32 项只读/受限项失败，1 项跳过），同步 65s，IMEI/频段保留。
+  - `868408030580779.qcn --rfnv`：NV 1239/1294、EFS **1169/1169** 全部 MATCH，同步 20s；此前设备缺失的 **69 项 rfnv 全部恢复**（1169/1169 与 QCN 一致）。
+  - HTTP 端到端（multipart 上传 → 后台启动 → 进度轮询）与非法文件拒绝均验证通过。
+
 ### 遗留
 
 - 实际注册仍受 eSIM 未激活 + `sim-pin2`/`fixed-dialing` + PLMN 不匹配影响（与频段无关，属预期）。
