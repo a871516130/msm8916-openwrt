@@ -428,14 +428,17 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   3. 写 NV（逐项 `diag_nv write`，依赖其内置 `VERIFY: MATCH`）
   4. 写 EFS（`diag_efs put --force`，逐项 read-back MATCH；在 `/tmp/qcn-work` 内执行，使 diag_efs 的 `.bak` 预写备份随工作目录清理，不污染 EFS）
   5. **等 EFS 同步落盘**（轮询 modemst1/2 md5，最长 300s；这是本会话确认的持久化关键，早重启会丢写）
-  6. 复位 modem（先 `remoteproc stop/start` 再 `modemmanager restart`，否则 MM 可能一直 "No modems were found"）并验证 NV6828 / IMEI 三处 / 能力表 / 抽样 rfnv
+  6. 复位 modem（先 `remoteproc stop/start` 再 `modemmanager restart`，否则 MM 可能一直 "No modems were found"），然后**逐项 stat 校验 EFS 持久化**（modem 重启后 stat 读的是分区持久值）；若有未持久化项，补写→等一次同步→再复位→再校验（一轮）
 - **选项**（页面复选框）：`保留当前 LTE 频段偏好（跳过 NV 6828）`、`保留当前 IMEI（跳过 NV 550）`，EFS 范围 = **全部 EFS（全量，默认）** / 仅 rfnv / 仅 NV。默认保留频段偏好与 IMEI。
 - **控制器** `cellular.lua`：新增 `cellular_qcn_progress` 端点；`setfilehandler` 改为按字段名路由（`backup`/`qcn`）流式落盘；新增 `act=qcnflash`（校验 OLE 签名后后台启动）。
 - **视图** `status.htm`：新增 QCN 段 + 进度框；轮询 JS 泛化为 `pollBox()`，同时驱动 IMEI 与 QCN 两个进度框。
 - **实测（MF32LT）**：
   - `mf32.qcn`：NV 496/529 成功（32 项只读/受限项失败，1 项跳过），同步 65s，IMEI/频段保留。
   - `868408030580779.qcn --rfnv`：NV 1239/1294、EFS **1169/1169** 全部 MATCH，同步 20s；此前设备缺失的 **69 项 rfnv 全部恢复**（1169/1169 与 QCN 一致）。
-  - `868408030580779.qcn`（默认全量 `--all-efs`）：NV 1240/1294（52 项只读）、EFS **1461/1479** 写入成功 + **18 项跳过**（QCN 有、本固件无此文件）、0 失败，同步 5s；IMEI/频段保留，能力表 `1,3,5,8,38,39,40,41`。
+  - `868408030580779.qcn`（默认全量 `--all-efs`）：NV 1240/1294（52 项失败）、EFS **1461/1479** 写入成功 + **18 项跳过**（QCN 有、本固件无此目录/文件）、0 失败、**0 未持久化**，同步 50s；IMEI/频段保留，能力表 `1,3,5,8,38,39,40,41`。
+    - NV 52 项失败分类：38 项「写接受但读回不同」（`status=0x0000` + `VERIFY: MISMATCH`，固件忽略/重算，多为只读或派生项）；8 项「无 0x27 回复」（本固件不支持的 NV ID）；3 项 `status=0x009C`、1 项 `status=0x0093`（写入被拒，如 NV 4930 是 GNSS/IZAT 配置 `time.izatcloud.net`）；2 项被 modem 跳过（NV 910/579 是 CDMA/EVDO 账号串）。
+    - 很多高位 ID 是**按订阅号复制的副本**：`0x1154B/0x2154B/0x3154B`（70987/136523/202059）、`0x20039/0x30039/0x40039`（131129/196665/262201）等，单订阅固件不认 sub1/sub2 → 无回复。
+    - EFS 18 项跳过集中在 `tdscdma/rrc/*`、`policyman/*`、`pbm/*`、部分 `nas/mmode` —— 本固件没有这些目录（`opendir` 返回 ENOENT），`diag_efs` 建不出来。
   - HTTP 端到端（multipart 上传 → 后台启动 → 进度轮询）与非法文件拒绝均验证通过。
 
 ### 遗留

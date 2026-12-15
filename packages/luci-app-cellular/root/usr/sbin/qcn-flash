@@ -19,7 +19,7 @@
 #   step3  写 NV 项（逐项 VERIFY: MATCH）
 #   step4  写 EFS 文件（逐项 read-back MATCH）
 #   step5  等待 modem EFS 同步落盘（轮询 modemst1/2 md5，关键！）
-#   step6  复位 modem 并验证（NV6828 / IMEI 三处 / 能力表 / 抽样 rfnv）
+#   step6  复位 modem 并验证（NV6828 / IMEI 三处 / 能力表 / EFS 持久化；缺失项补写一次）
 #   done
 #
 # 持久化机制: NV/EFS 写入先进 modem 的 RAM EFS 缓存，只有固件自己的 EFS
@@ -143,7 +143,11 @@ set_step "step3-done: ✅ NV 写入完成（成功 $NV_OK，失败 $NV_BAD，跳
 
 # ---------------------------------------------------------------- step4
 EFS_OK=0; EFS_BAD=0; EFS_SKIP=0
+: > "$WORK/efs.skipped"
 if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
+	# EFS 同步基线取在 EFS 写入之前，避免把 step3 的 NV 写入触发的同步误判成 EFS 已落盘
+	E4_BASE=$(md5p /dev/mmcblk0p4)
+	E5_BASE=$(md5p /dev/mmcblk0p5)
 	set_step "step4: 写入 EFS 文件（0/$EFS_COUNT）..."
 	M=0
 	# 在 WORK 内执行：diag_efs 的 .bak 预写备份落在当前目录，随 WORK 一起清理
@@ -157,6 +161,7 @@ if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
 		elif echo "$OUT" | grep -q "does not exist"; then
 			# QCN 里有、但本固件没有该文件（diag_efs 建不出来）→ 跳过，不算失败
 			EFS_SKIP=$((EFS_SKIP + 1))
+			printf '%s\n' "$path" >> "$WORK/efs.skipped"
 		else
 			EFS_BAD=$((EFS_BAD + 1))
 			echo "  EFS $path FAILED: $(echo "$OUT" | tail -1)" >> "$LOG"
@@ -172,6 +177,11 @@ fi
 
 # ---------------------------------------------------------------- step5
 set_step "step5: 等待 modem EFS 同步落盘（关键，最长 300s）..."
+if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
+	B4=$E4_BASE; B5=$E5_BASE
+else
+	B4=$P4_BASE; B5=$P5_BASE
+fi
 P4_NOW=$(md5p /dev/mmcblk0p4)
 P5_NOW=$(md5p /dev/mmcblk0p5)
 SYNCED=0
@@ -181,7 +191,7 @@ while [ $i -lt 60 ]; do
 	sleep 5
 	P4_NOW=$(md5p /dev/mmcblk0p4)
 	P5_NOW=$(md5p /dev/mmcblk0p5)
-	if [ "$P4_NOW" != "$P4_BASE" ] || [ "$P5_NOW" != "$P5_BASE" ]; then
+	if [ "$P4_NOW" != "$B4" ] || [ "$P5_NOW" != "$B5" ]; then
 		SYNCED=1
 		break
 	fi
@@ -194,41 +204,88 @@ SYNC_SEC=$((i * 5))
 set_step "step5-done: ✅ EFS 已同步落盘（约 ${SYNC_SEC}s，modemst 分区已更新）"
 
 # ---------------------------------------------------------------- step6
-set_step "step6: 复位 modem 并验证..."
-# 顺序很重要：先复位 modem，再重启 ModemManager 让它重新探测。
-# 若反过来（先重启 MM 再停 modem），MM 会在探测途中丢失对象，可能一直
-# 报 "No modems were found" 直到整机重启。
-timeout 5 sh -c 'echo stop > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
-sleep 3
-timeout 5 sh -c 'echo start > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
-sleep 3
-timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
+# 复位 modem（先停 modem 再重启 MM；反过来 MM 可能一直 "No modems were found"）
+reset_modem() {
+	timeout 5 sh -c 'echo stop > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
+	sleep 3
+	timeout 5 sh -c 'echo start > /sys/class/remoteproc/remoteproc0/state' >/dev/null 2>&1
+	sleep 3
+	timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
+	local i=0
+	while [ $i -lt 30 ]; do
+		i=$((i + 1))
+		sleep 5
+		mmcli -L 2>/dev/null | grep -q "/Modem/" && return 0
+		[ $i -eq 12 ] && timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
+	done
+	return 1
+}
 
-# 等 modem 重新上线；若 60s 仍未上线，再重启一次 MM 兜底
-i=0
-while [ $i -lt 30 ]; do
-	i=$((i + 1))
-	sleep 5
-	mmcli -L 2>/dev/null | grep -q "/Modem/" && break
-	[ $i -eq 12 ] && timeout 30 /etc/init.d/modemmanager restart >/dev/null 2>&1
-done
+# 等一次 EFS 同步（modemst 分区 md5 变化），最多 300s
+wait_sync() {
+	local b4 b5 i
+	b4=$(md5p /dev/mmcblk0p4)
+	b5=$(md5p /dev/mmcblk0p5)
+	i=0
+	while [ $i -lt 60 ]; do
+		i=$((i + 1))
+		sleep 5
+		if [ "$(md5p /dev/mmcblk0p4)" != "$b4" ] || [ "$(md5p /dev/mmcblk0p5)" != "$b5" ]; then
+			SYNC_SEC=$((i * 5))
+			return 0
+		fi
+		if [ $((i % 6)) -eq 0 ]; then
+			set_step "step6: 等待 EFS 同步（已 $((i * 5))s，modemst md5 尚未变化）..."
+		fi
+	done
+	return 1
+}
+
+# EFS 持久化校验：modem 已重启，stat 读的是分区里的持久值
+verify_efs() {
+	EFS_MISS=0
+	: > "$WORK/efs.missing"
+	# 已知「本固件建不出来」的路径不参与持久化判定
+	awk -F'\t' 'NR==FNR{skip[$0]=1;next} !($2 in skip)' \
+		"$WORK/efs.skipped" "$WORK/efs.list" > "$WORK/efs.verify" 2>/dev/null
+	while IFS="$TAB" read -r idx path; do
+		[ -n "$path" ] || continue
+		if ! diag_efs stat "$path" >/dev/null 2>&1; then
+			EFS_MISS=$((EFS_MISS + 1))
+			printf '%s\t%s\n' "$idx" "$path" >> "$WORK/efs.missing"
+		fi
+	done < "$WORK/efs.verify"
+}
+
+set_step "step6: 复位 modem 并验证..."
+reset_modem || fail "modem 复位后未能重新上线"
+
+EFS_MISS=0
+if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
+	set_step "step6: 校验 EFS 持久化（$EFS_COUNT 项）..."
+	verify_efs
+	# 尾部落写可能错过上一次 sync：补写缺失项，再等一次同步并复位
+	if [ "$EFS_MISS" -gt 0 ]; then
+		set_step "step6: $EFS_MISS 项未持久化，补写并再同步一次..."
+		cd "$WORK" || fail "无法进入 $WORK"
+		while IFS="$TAB" read -r idx path; do
+			[ -n "$idx" ] || continue
+			diag_efs put "efs/$idx" "$path" --force </dev/null >/dev/null 2>&1
+		done < "$WORK/efs.missing"
+		wait_sync || fail "补写后等待 EFS 同步超时"
+		reset_modem || fail "modem 复位后未能重新上线"
+		verify_efs
+	fi
+fi
 
 BP=$(diag_nv read 6828 2>/dev/null | sed -n 's/^0000  \([0-9a-f][0-9a-f]\) \([0-9a-f][0-9a-f]\).*/\1 \2/p')
 IMEI_LINE=$(timeout 45 imei-tool verify 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g')
 CAPS=$(timeout 20 qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities 2>/dev/null \
 	| sed -n "s/.*LTE bands: '\([^']*\)'.*/\1/p")
-RFNV=""
-if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -gt 0 ]; then
-	SAMPLE=$(sed -n "1s/^[0-9]*${TAB}//p" "$WORK/efs.list")
-	if [ -n "$SAMPLE" ]; then
-		RFNV=$(diag_efs stat "$SAMPLE" 2>/dev/null | sed -n 's/.*size=\([0-9]*\).*/\1/p')
-	fi
-fi
-
 [ -n "$BP" ] || fail "验证失败：读不到 NV 6828"
 [ -n "$CAPS" ] || CAPS="(未取到)"
 echo "  IMEI: $IMEI_LINE" >> "$LOG"
-set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD）| 同步 ${SYNC_SEC}s | NV6828=$BP | LTE能力=$CAPS${RFNV:+ | 抽样EFS=${RFNV}B}"
+set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS 写入 $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD，未持久化 $EFS_MISS）| 同步 ${SYNC_SEC}s | NV6828=$BP | LTE能力=$CAPS"
 
 # 成功：清理工作目录（保留日志）
 rm -rf "$WORK"
