@@ -16,7 +16,7 @@
 # 流程（每步成功才进入下一步，任一步失败即停）:
 #   step1  校验 QCN（OLE 签名/大小）
 #   step2  解析 QCN（qcn-parse.lua）→ NV 项 + EFS 文件
-#   step3  写 NV 项（逐项 VERIFY: MATCH）
+#   step3  写 NV 项（逐项 VERIFY: MATCH；未通过时读回反转义再判，见 nv-cmp.lua）
 #   step4  写 EFS 文件（逐项 read-back MATCH）
 #   step5  等待 modem EFS 同步落盘（轮询 modemst1/2 md5，关键！）
 #   step6  复位 modem 并验证（NV6828 / IMEI 三处 / 能力表 / EFS 持久化；缺失项补写一次）
@@ -35,6 +35,7 @@ LOG=/root/qcn-flash.log
 LAST=/root/qcn-last.txt              # 上次刷入摘要（页面显示，跨重启保留）
 WORK=/tmp/qcn-work
 PARSER=/usr/libexec/qcn-parse.lua
+NVCMP=/usr/libexec/nv-cmp.lua      # 反转义/长度头容错地比较 NV 读回值
 
 QCN="$1"
 [ -n "$QCN" ] || { echo "error: 未指定 QCN 文件" > "$PROG"; exit 1; }
@@ -141,7 +142,7 @@ SKIP_NOTE=""
 [ "$KEEP_BANDPREF" = "1" ] && SKIP_NOTE="$SKIP_NOTE 保留bandpref"
 [ "$KEEP_IMEI" = "1" ] && SKIP_NOTE="$SKIP_NOTE 保留IMEI"
 set_step "step3: 写入 NV 项（0/$NV_COUNT）$SKIP_NOTE..."
-NV_OK=0; NV_BAD=0; NV_SKIP=0
+NV_OK=0; NV_BAD=0; NV_SKIP=0; NV_SUB=0; NV_FMT=0; NV_NOID=0
 N=0
 while IFS=' ' read -r id hex; do
 	[ -n "$id" ] || continue
@@ -152,18 +153,36 @@ while IFS=' ' read -r id hex; do
 	if [ "$KEEP_IMEI" = "1" ] && [ "$id" = "550" ]; then
 		NV_SKIP=$((NV_SKIP + 1)); continue
 	fi
-	if diag_nv write "$id" "$hex" </dev/null 2>&1 | grep -q "VERIFY: MATCH"; then
+	OUT=$(diag_nv write "$id" "$hex" </dev/null 2>&1)
+	if echo "$OUT" | grep -q "VERIFY: MATCH"; then
 		NV_OK=$((NV_OK + 1))
 	else
-		NV_BAD=$((NV_BAD + 1))
-		echo "  NV $id FAILED" >> "$LOG"
+		# 写入没通过：可能是
+		#   - diag_nv 误报：SMD DIAG 把 0x7d/0x7e 转义成 7d5d/7d5e，
+		#     部分项读回还多一个 1 字节头（modem 存的其实是原值）；
+		#   - 本固件无此 NV（无 0x27 回复，也读不到）；
+		#   - 多订阅副本（base + 0x10000×k），本机单卡只认 base。
+		# 所以统一读回、反转义后再判一次。
+		RB=$(diag_nv read "$id" 2>/dev/null \
+			| sed -n 's/^[0-9a-f]\{4\}[[:space:]]\+//p' | sed 's/  |.*//' | tr -d ' \n')
+		if [ -n "$RB" ] && lua "$NVCMP" "$hex" "$RB" >/dev/null 2>&1; then
+			NV_OK=$((NV_OK + 1)); NV_FMT=$((NV_FMT + 1))
+		elif [ -z "$RB" ]; then
+			NV_NOID=$((NV_NOID + 1))
+			echo "  NV $id not present on this firmware" >> "$LOG"
+		elif [ "$id" -ge 65536 ]; then
+			NV_SUB=$((NV_SUB + 1))
+		else
+			NV_BAD=$((NV_BAD + 1))
+			echo "  NV $id FAILED (data differs)" >> "$LOG"
+		fi
 	fi
 	if [ $((N % 50)) -eq 0 ]; then
-		set_step "step3: 写入 NV 项（$N/$NV_COUNT，成功 $NV_OK 失败 $NV_BAD）..."
+		set_step "step3: 写入 NV 项（$N/$NV_COUNT，成功 $NV_OK 订阅副本 $NV_SUB 无此NV $NV_NOID 失败 $NV_BAD）..."
 	fi
 done < "$WORK/nv.txt"
 [ "$NV_OK" -gt 0 ] || fail "NV 项全部写入失败"
-set_step "step3-done: ✅ NV 写入完成（成功 $NV_OK，失败 $NV_BAD，跳过 $NV_SKIP）"
+set_step "step3-done: ✅ NV 写入完成（成功 $NV_OK，其中 $NV_FMT 项读回需反转义/含长度头；订阅副本 $NV_SUB，本固件无 $NV_NOID，失败 $NV_BAD，跳过 $NV_SKIP）"
 
 # ---------------------------------------------------------------- step4
 EFS_OK=0; EFS_BAD=0; EFS_SKIP=0
@@ -309,9 +328,9 @@ CAPS=$(timeout 20 qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities 2>/dev
 [ -n "$BP" ] || fail "验证失败：读不到 NV 6828"
 [ -n "$CAPS" ] || CAPS="(未取到)"
 echo "  IMEI: $IMEI_LINE" >> "$LOG"
-set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS 写入 $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD，未持久化 $EFS_MISS）| 同步 ${SYNC_SEC}s | 来源 ${origin:-?} | NV6828=$BP | LTE能力=$CAPS"
-printf '%s 成功：NV %s/%s（跳过 %s，失败 %s）· EFS %s/%s（跳过 %s，未持久化 %s）· 来源 %s\n' \
-	"$(date '+%Y-%m-%d %H:%M')" "$NV_OK" "$NV_COUNT" "$NV_SKIP" "$NV_BAD" \
+set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，订阅副本 $NV_SUB，本固件无 $NV_NOID，失败 $NV_BAD）| EFS 写入 $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD，未持久化 $EFS_MISS）| 同步 ${SYNC_SEC}s | 来源 ${origin:-?} | NV6828=$BP | LTE能力=$CAPS"
+printf '%s 成功：NV %s/%s（跳过 %s，订阅副本 %s，本固件无 %s，失败 %s）· EFS %s/%s（跳过 %s，未持久化 %s）· 来源 %s\n' \
+	"$(date '+%Y-%m-%d %H:%M')" "$NV_OK" "$NV_COUNT" "$NV_SKIP" "$NV_SUB" "$NV_NOID" "$NV_BAD" \
 	"$EFS_OK" "$EFS_COUNT" "$EFS_SKIP" "$EFS_MISS" "${origin:-未知}" > "$LAST"
 
 # 成功：清理工作目录（保留日志）

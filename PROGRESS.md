@@ -438,21 +438,21 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   - `mf32.qcn`：NV 496/529 成功（32 项只读/受限项失败，1 项跳过），同步 65s，IMEI/频段保留。
   - `868408030580779.qcn --rfnv`：NV 1239/1294、EFS **1169/1169** 全部 MATCH，同步 20s；此前设备缺失的 **69 项 rfnv 全部恢复**（1169/1169 与 QCN 一致）。
   - `868408030580779.qcn`（默认全量 `--all-efs`）：NV 1240/1294（52 项失败）、EFS **1461/1479** 写入成功 + **18 项跳过**（QCN 有、本固件无此目录/文件）、0 失败、**0 未持久化**，同步 50s；IMEI/频段保留，能力表 `1,3,5,8,38,39,40,41`。
-    - **52 项失败的用途与影响**（名称取自公开 Qualcomm NV 项表，并用值内容交叉验证：550=UE IMEI、6828=LTE BC Config、910=PPP User ID=`ctnet@mycdma.cn`、579=xEV(HDR) CHAP NAI=`IMSI@mycdma`、303=Roaming Messages=12 个空格、5454=DS SIP NAI Info）。分 4 组：
-      - **A. 18 项 = 多订阅副本**（`ID = base + 0x10000×k`）：65546/65560/65575/65593（sub1）、131129/196665/262201（sub2/3/4）、65839/131375/196911/262447、70987/136523/202059、70990/136526/202062、70991。实测本固件把 `0xKxxxx` 按 `id & 0xFFFF` 取 base 项——这 18 项读回与 base **逐字节相同**；单卡固件不认订阅偏移，而 QCN 里副本首字节是 1–4（订阅号），写入后被归一化成 0 → 读回"不一致"。对应 base：10 Digital/Analog Mode Preference、24 NAM Checksum、39 MIN Checksum、57 Speed Dial Number、303 Roaming Messages、5451 DS SIP Profile、5454 DS SIP NAI Info、5455 DS SIP PPP SS Info —— 全是 CDMA 时代的按卡配置。
-      - **B. 4 项 = 本固件无此 NV**（无 0x27 回复）：85 Security Code、219 One Time Keypad Subsidy Lock、579 xEV(HDR) CHAP NAI、910 PPP User ID。
-      - **C. 4 项 = 写入被拒**：4930/4931/4932 = GPSOne XTRA 主/备/第三 SNTP 服务器（值 `time.izatcloud.net`，`status=0x009C`）、4697 = CGPS 1X PDE 服务器地址（`0x0093`）。GPS 辅助数据由固件/izat 配置管理，NV 写入被保护。
-      - **D. 26 项 = 写后读回不一致**（固件重算/归一化/保留本机值）：
-        - RF 出厂校准 15 项：1648/1649/1686（C0/C1 BC1 TX/RX CAL CHAN）、5207（BC10 TX CAL CHAN）、5245/5246（BC10 LNA Offset vs Freq）、1149/1973/3710/4049/4478/4734（WCDMA 1900/900/BC4 的 LNA/TX 校准）、6596/6644（LTE B17 RX CAL CHAN）、6683（LTE B40 EXP HDET VS AGC）—— **每台机器自己的校准，保留本机值才是对的**。
-        - GNSS/AAGPS 5 项：1917 AAGPS Max Platform Acceleration、1918 AAGPS Default QoS Time、6779 GNSS PP Reserved、6781 GPS SV Measures Not In Fix、6782 Max Num GLO SV Measurements。
-        - 校验和/派生 2 项：24 NAM Checksum、39 MIN Checksum（读回 128 字节与 QCN 完全一致，差异只在长度/应答）。
-        - 其它 4 项：5080 RR Acquisition Database Chunk 00（GSM 采集库）、4206 HDR Secure Items Session Config、855 RTRE Configuration、933 Dynamic Feature。
-      - **结论**：这 52 项不写不影响功能。真正承载"配置/解锁"的项（6828 LTE BC Config、550 UE IMEI、rfnv 1169）都在成功项里；判断刷入是否成功仍看 EFS 持久化 0 缺失 + IMEI/频段/rfnv 校验。
+    - **NV 52 项"失败"的真相：0 项真失败**（名称取自公开 Qualcomm NV 项表，并用值内容交叉验证：550=UE IMEI、6828=LTE BC Config、910=PPP User ID=`ctnet@mycdma.cn`、579=xEV(HDR) CHAP NAI=`IMSI@mycdma`、303=Roaming Messages=12 个空格、5454=DS SIP NAI Info）：
+      - **根因：`diag_nv` 的 `VERIFY` 直接比线路字节，而 SMD DIAG 通道对 NV 载荷做 PPP/HDLC 式转义**（`0x7d → 7d 5d`、`0x7e → 7d 5e`），部分项读回还会多一个 1 字节头（长度/类型）。modem 存的是**原值**，所以含 `0x7e` 的项（射频校准表里大量信道号）全部被误判 MISMATCH。
+        受控实验（NV 107 备用项）：写 `7e` → 读回 `7d 5e`；写 `7e 7d` → 读回 `7d 5e 7d 5d`。把读回**反转义**后与 QCN 逐字节相同；重复写入结果不变（幂等）。
+      - **实测分类**（修复后一次 `--rfnv` 全流程）：`NV 1270/1294（跳过 2，订阅副本 18，本固件无 4，失败 0）`，其中 **30 项读回需反转义/含长度头**。
+        - **30 项数据一致但读回有格式差异**：转义（9 项射频校准表，如 1648/6596/6683）、1 字节长度头（1149/3710/4478/4734/5245/5246/1917/1918/6781/6782/855）、尾部因转义膨胀被截断 1 字节（933/4206/5080，末字节为 0 填充，无影响）。
+        - **18 项多订阅副本**（`ID = base + 0x10000×k`）：实测本固件按 `id & 0xFFFF` 返回 base 项，18 组读回与 base 逐字节相同；QCN 副本首字节是订阅号 1–4，单卡固件归一化成 0。base 项：10 Digital/Analog Mode Preference、24 NAM Checksum、39 MIN Checksum、57 Speed Dial Number、303 Roaming Messages、5451 DS SIP Profile、5454 DS SIP NAI Info、5455 DS SIP PPP SS Info。
+        - **4 项本固件无此 NV**（写入无 0x27 回复且读不到）：85 Security Code、219 One Time Keypad Subsidy Lock、579 xEV(HDR) CHAP NAI、910 PPP User ID。
+        - **15 项射频校准全部写入成功**：1648/1649/1686（BC1 TX/RX 校准信道）、5207（BC10）、5245/5246（BC10 LNA）、1149/1973/3710/4049/4478/4734（WCDMA 1900/900/BC4）、6596/6644（LTE B17 RX）、6683（LTE B40 HDET）。注意：**QCN 里的是另一台设备的校准**，本机原始校准已不可恢复（除非有丢失前的 modemst 镜像）。
+      - **工具修复**：新增 `usr/libexec/nv-cmp.lua`（反转义 + 1 字节头 + 尾部截断容错比较），`qcn-flash` 在 `VERIFY` 未通过时读回自行判定；分类改为 成功 / 订阅副本 / 本固件无 / 失败，并在 step3-done 与最终行显示。
       - **EFS 18 项跳过的用途**（全部因**父目录不存在**而跳过，`opendir` ENOENT）：
         - CDMA/EVDO 8 项：`modem/1x/zz2_2_sel_parms`（1x 系统选择）、`data/1x/707/ds707_ehrpd_mtu`（eHRPD MTU）、`modem/hdr/srch/hdr_acq_div_enable`（EVDO 搜索分集）、`data/3gpp2/3gpp2_back_pressure_removal`（反压移除）、`data/3gpp2/internal_auth`（内部鉴权）、`data/3gpp2/mip_fail_do_sess_close`（MIP 失败关会话）、`data/3gpp2/max_fb_pdn_failure_count`（最大 fallback PDN 失败次数）、`data/3gpp2/ehrpd_partial_context`（eHRPD 部分上下文）。
         - LTE 7 项：`lte/rrc/cap/diff_fdd_tdd_fgi_enable`（FDD/TDD 能力差异化上报）、`lte/rrc/csp/band_priority_list`（频段优先级，值 `03 01 05`）、`lte/ML1/update_band_range`（20B 频段范围）、`data/3gpp/lteps/disable_apn_matching`、`lteps/profile_pdn_type_override`、`lteps/attach_profile`、`data/3gpp/ps/remove_unused_pdn`（后 4 项属 LTE PS 数据栈）。
         - 策略管理 3 项：`policyman/ue_mode`（02）、`policyman/device_config`（14B）、`policyman/rat_mask`（28B）—— 本固件没有 policyman 分区，RAT 用固件默认（`gsm-umts, lte, tds`）。
         - 这些路径在本固件 EFS 树里没有对应目录（`diag_efs` 建不出来），属"目标不存在"，不是写入失败。
+
   - HTTP 端到端（multipart 上传 → 后台启动 → 进度轮询）与非法文件拒绝均验证通过。
   - **打包/安装验证**（本次）：
     - `make package/msm8916/luci-app-cellular/compile` 通过，产出 `luci-app-cellular-1.0-r17.apk`（依赖含 `diag-efs`），并在设备上 `apk add --allow-untrusted` 从 r14 升级到 r17，`qcn-flash`/`qcn-parse.lua`/`zh-cn.lmo` 均按预期落位。
