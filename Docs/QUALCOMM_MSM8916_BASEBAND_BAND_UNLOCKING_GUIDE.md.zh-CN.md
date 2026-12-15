@@ -21,6 +21,12 @@ WCDMA/GSM 蜂窝频段的分步技术指南。
 | **LTE (TDD)** | *无* | **B38 (2600)**、**B40 (2300)**、**B41 (2500 - BSNL/Jio)** |
 | **WCDMA/UMTS** | B1 (2100)、B5 (850)、B8 (900) | B1、B5、B8 |
 
+> **已在 MF32LT 实测验证**（`MF32L_CT 20221129`，射频前端 QFE2320/2340 +
+> QFE1520/2520）：出厂能力表报告 `1, 3, 5`；持久化
+> `NV 6828 = 95 00 00 00 e0 01 00 00` 之后，能力表变为
+> **`1, 3, 5, 38, 39, 40, 41`**，且 `eutran-38/39/40/41` 均可成功锁定。
+> **无需 patch 固件** —— 能力表只是对已持久化 `NV 6828` 的一个视图（见 §9）。
+
 ---
 
 ## 2. 安全第一：分区与 NVRAM 备份
@@ -132,6 +138,13 @@ LTE 频段位索引为 `1 << (Band - 1)`，存储在 64 位小端整数中。
 d5 00 08 08 a0 01
 ```
 
+> **MF32LT 实测值。** MF32LT 上实际持久化的是
+> `95 00 00 00 e0 01 00 00` —— 第 0 字节 `0x95` 置位 B1/B3/B5/B8，第 4 字节
+> `0xE0` 置位 B38/B39/B40，第 5 字节 `0x01` 置位 B41。得到的能力表报告
+> **`1, 3, 5, 38, 39, 40, 41`**（B8 位在掩码中、也出现在 NAS 偏好里，但本
+> 固件构建未把它声明为 capability）。上面的 `d5 00 08 08 a0 01` 示例还额外
+> 置位了 B7/B20/B28，而 MF32LT 的射频前端并不调谐这些频段。
+
 ### 5.2 WCDMA 与 GSM 频段掩码（NV 1877 - `NV_RF_BC_CONFIG_I`）
 - 位 7：GSM DCS 1800
 - 位 8：GSM EGSM 900
@@ -215,13 +228,77 @@ write_nv(ser, 1877, "8003680400000200")
 ser.close()
 ```
 
-### 步骤 6.1：将更改提交到闪存
-通过 AP 将写缓冲区刷写到 eMMC：
-```bash
-ssh root@192.168.8.1 "sync"
-```
+### 步骤 6.1：将更改提交到闪存（关键 —— 必读）
 
-重启 ModemManager 以触发干净的能力查询：
+> **仅靠 `sync` 不会让 NV 写入持久化。** 这是"解锁在重启前有效、重启后
+> 回退"的最常见原因。
+
+#### 为什么 `sync` 不够
+
+DIAG `NV_WRITE_F`（0x27）命令写入的是 **modem 的 RAM 中的 EFS 缓存**，而不是
+直接写 eMMC。只有 modem 固件自己的 **EFS sync 定时器**触发、且 `rmtfs` 守护
+进程把脏页刷回 `modemst1`/`modemst2` 分区时，写入才真正持久化。
+
+- AP 侧的 `sync` 只刷 **AP 自己**的页缓存，不会触及 modem 的 RAM 缓存。
+- MF32LT 实测 sync 延迟：写入后 `/dev/mmcblk0p4`（`modemst1`）的 md5
+  **在 120 s 与 150 s 之间**才发生变化（modem 会把写入攒到周期性 sync 窗口）。
+  它**不是**即时生效的。
+
+#### 可靠流程
+
+1. **写入 NV 项**（例如 `diag_nv write 6828 ...` 或上面的 Python DIAG 脚本）。
+2. **轮询分区 md5 直到它变化。** 在变化之前**不要**重启：
+
+   ```bash
+   # 记录基线
+   P4_BEFORE=$(ssh root@192.168.8.1 "md5sum /dev/mmcblk0p4 | cut -d' ' -f1")
+   P5_BEFORE=$(ssh root@192.168.8.1 "md5sum /dev/mmcblk0p5 | cut -d' ' -f1")
+
+   # 等待 modem 刷盘（每 10 s 轮询一次，最多 5 分钟）
+   for i in $(seq 1 30); do
+       sleep 10
+       P4=$(ssh root@192.168.8.1 "md5sum /dev/mmcblk0p4 | cut -d' ' -f1")
+       if [ "$P4" != "$P4_BEFORE" ]; then
+           echo "在约 $((i*10)) s 观测到 EFS sync（p4 已变化）"
+           break
+       fi
+   done
+   ```
+
+3. **只有在 md5 变化之后**才重启：
+   ```bash
+   ssh root@192.168.8.1 "sync; reboot"
+   ```
+
+4. **重启后验证** NV 项确实保留，**并且**能力表反映了它：
+   ```bash
+   ssh root@192.168.8.1 "diag_nv read 6828"            # 必须显示 e0 01 ...
+   ssh root@192.168.8.1 "qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities"
+   # 期望: LTE bands: '1, 3, 5, 38, 39, 40, 41'
+   ```
+
+#### MF32LT 实测数据（固件 `MF32L_CT 20221129`）
+
+| 写入后时间 | `/dev/mmcblk0p4` md5 | `diag_nv read 6828`（RAM） | 已持久？ |
+| :--- | :--- | :--- | :--- |
+| 0 s | 未变 | 新值 | 否 |
+| 30 s | 未变 | 新值 | 否 |
+| 120 s | 未变 | 新值 | 否 |
+| **150 s** | **已变** | 新值 | **是** |
+| 重启后 | 已变 | **新值** | **是** |
+
+> **经验法则：** 任何 `NV_WRITE_F` 之后，等到 `modemst1` 的 md5 变化（通常
+> 2–3 分钟）再重启。若提前重启，modem 会从分区重新加载旧 NV，你的写入会被
+> 静默丢弃。
+
+#### 为什么 `rmtfs` 以读写模式运行（不要加 `-r`）
+
+`/etc/init.d/rmtfs` 有意以 `rmtfs -P -s`（共享内存后端、读写模式）启动。modem
+固件会周期性做 EFS sync；如果 `rmtfs` 拒绝写入，modem 会以致命 SSR 崩溃。
+原厂 Android 的 `rmt_storage` 同样是全读写模式。
+
+#### 重启 ModemManager（可选，仅用于获得一次干净查询）
+
 ```bash
 ssh root@192.168.8.1 "/etc/init.d/modemmanager restart"
 ```
@@ -338,3 +415,108 @@ uci set network.modem.preferredmode='4g'
 uci commit network
 /etc/init.d/network reload
 ```
+
+---
+
+## 9. 能力表来自 NV 6828，而非固件
+
+> **本节纠正一个流传甚广的误解。** 在 MSM8916 `MPSS.DPM.1.0` 固件上，
+> `DMS GetBandCapabilities` **不是**编译期常量，而是由 **已持久化的**
+> `NV 6828`（`NV_LTE_BC_CONFIG_I`）推导而来。这一点已在 MF32LT
+> （固件 `MF32L_CT 20221129`）上实测证明。
+
+### 9.1 误导所有人的症状
+
+如果你写入 `NV 6828 = 95 00 00 00 e0 01 00 00`（B1/3/5/8/38/39/40/41）后
+立即尝试锁定某个 TDD 频段，会得到：
+
+```text
+$ mmcli -m 0 --set-current-bands="eutran-40"
+error: ... QMI protocol error (25): 'DeviceUnsupported'
+```
+
+……而且能力表仍只显示 `1, 3, 5`。看起来像是固件把 B1/3/5 写死了。
+**并非如此。**
+
+### 9.2 实际发生了什么
+
+`DMS GetBandCapabilities` 读取的是**已持久化分区**（`modemst1`）中的
+`NV 6828`，而不是 modem 的 RAM 副本。如果你的写入还停留在 RAM 缓存里
+（尚未被 modem 的 EFS sync 定时器刷出），查询返回的就是**旧值** —— 于是
+只有 `1, 3, 5`，并且 `DeviceUnsupported`。
+
+一旦写入被刷出（见 §6.1）且 modem 重启，**同一个查询**就会返回完整的 TDD
+集合，锁定频段也成功：
+
+```text
+# EFS sync + 重启后，NV 6828 = 95 00 00 00 e0 01 00 00:
+$ qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities
+    LTE bands: '1, 3, 5, 38, 39, 40, 41'
+
+$ mmcli -m 0 --set-current-bands="eutran-40"
+successfully set current bands in the modem
+
+$ mmcli -m 0 --set-current-bands="eutran-38"
+successfully set current bands in the modem
+```
+
+### 9.3 实测证明（MF32LT，`MF32L_CT 20221129`）
+
+| 阶段 | `diag_nv read 6828`（RAM） | `modemst1` md5 | `DMS GetBandCapabilities` | 锁 B40 |
+| :--- | :--- | :--- | :--- | :--- |
+| 出厂 | `95 00 00 00` | 基线 | `1, 3, 5` | `DeviceUnsupported` |
+| 写全掩码 | `95 00 00 00 e0 01 00 00` | **未变** | `1, 3, 5` | `DeviceUnsupported` |
+| 等 150 s（EFS sync） | `95 00 00 00 e0 01 00 00` | **已变** | `1, 3, 5` | `DeviceUnsupported` |
+| 重启后 | `95 00 00 00 e0 01 00 00` | 已变 | **`1, 3, 5, 38, 39, 40, 41`** | **成功** |
+
+> **要点：** 能力表是对**已持久化 NV 6828** 的**视图**。仅停留在 RAM 的
+> 写入不会改变固件报告的任何内容。先持久化，TDD 频段才会既可见*又*可锁。
+
+### 9.4 为什么这很重要
+
+- **无需 patch 固件**即可在射频前端支持的 MSM8916 设备上启用 LTE TDD
+  （例如 QFE2320/2340 MMMB PA + QFE1520/2520）。
+- 唯一要求是 **`NV 6828` 的写入真正到达分区**（见 §6.1）。
+- 这也解释了为什么早前"固件写死 B1/3/5"的报告是错的：它们观测到的是一次
+  **未持久化**的写入。
+
+### 9.5 注意事项
+
+- 在 `NV 6828` 中持久化某个频段，只是让它**被声明且可锁定**，本身并不保证
+  能在该频段注册 —— 还需要有效的 RF 校准（`/nv/item_files/rfnv/*`）和
+  运营商 provisioning。
+- 某些射频通路需要逐频段校准数据。如果某频段已声明但设备无法附着，请检查
+  对应的 `rfnv` 项（见 §9.6）。
+
+### 9.6 从 QCN 备份恢复 RF 校准
+
+QCN 文件是一个 **OLE 复合文档**，包含：
+- `NV_NUMBERED_ITEMS/NV_ITEM_ARRAY` —— 编号 NV 项（NV 550、6828、1877、…）
+- `EFS_Backup/EFS_Dir` + `EFS_Data` —— EFS 文件树，包括
+  `/nv/item_files/rfnv/*`（RF 校准）
+
+本项目备份卷中的 QCN 文件：
+
+| 文件 | NV 项 | EFS 文件 | IMEI | NV 6828 |
+| :--- | :--- | :--- | :--- | :--- |
+| `mf32.qcn` | 529 | **0** | 无 | `0x95` |
+| `868408030580779.qcn` | 1294 | **1179** | `868408030580779`（本机） | `0x95` |
+| `base.qcn` | 1294 | 1179 | 通用出厂 | `0x95` |
+
+`868408030580779.qcn` 是**本机的原厂完整备份**，也是唯一带有完整 RF 校准集的
+文件。它的 `EFS_Data` 与 `base.qcn` **逐字节相同**；只有 NV 数组（IMEI）不同。
+
+恢复缺失的 `rfnv` 项用 `diag_efs put`，随后**同样适用 §6.1 的持久化等待**：
+
+```bash
+# 对每个缺失的 /nv/item_files/rfnv/<id>：
+scp <id>.bin root@192.168.8.1:/root/
+ssh root@192.168.8.1 "diag_efs put /root/<id>.bin /nv/item_files/rfnv/<id> --force"
+# -> "<path>: wrote N bytes; read-back N bytes -> MATCH"
+```
+
+然后按 §6.1 轮询 `modemst1` 的 md5，确认后再重启。
+
+> **注意：** `diag_efs put` 与 `NV_WRITE_F` 写入的是同一个 RAM EFS 缓存。
+> 读回 `MATCH` 只确认 RAM 副本正确；分区会在下一次 modem EFS sync 时更新。
+> 在此之前重启会丢失该改动。

@@ -359,6 +359,65 @@
   - 桩测试 7/7：string / 表{data} / 表{file} / 表无内容+回调填充 / 无文件拦截 / 非 gzip 拦截 全通过（设备1 上用 Lua 桩模拟三种 formvalue 返回 + setfilehandler 惰性触发）。
   - 构建 r13；提交 openwrt `2ddceb3`、父 `59f6c20`。
 
+## 2026-12-15 会话：LTE TDD 频段解锁（决定性突破 —— 能力表来自持久化 NV 6828）
+
+### 结论（推翻此前"固件写死 B1/3/5"的判断）
+
+- **`DMS GetBandCapabilities` 不是编译期常量，而是对已持久化 `NV 6828` 的视图。**
+- 之前 `mmcli --set-current-bands=eutran-40` → `DeviceUnsupported (25)` 的真正原因：
+  `NV 6828` 的写入只停留在 **modem 的 RAM EFS 缓存**，未刷到 `modemst1` 分区；固件查询的是**分区里的旧值**。
+- 持久化并重启后，同一查询返回 **`1, 3, 5, 38, 39, 40, 41`**，`eutran-38/39/40/41` 全部可锁定成功。
+- **无需 patch 固件二进制**。
+
+### 持久化机制（关键工程结论）
+
+- DIAG `NV_WRITE_F (0x27)` 与 `diag_efs put` 都写入 **modem RAM EFS 缓存**，read-back `MATCH` 只证明 RAM 副本正确。
+- 落盘由 **modem 固件自己的 EFS sync 定时器** 触发，`rmtfs`（`-P -s`，读写模式）随后把脏页刷回 `modemst1`/`modemst2`。
+- AP 侧 `sync` **不**会刷 modem 的 RAM 缓存。
+- **实测 sync 延迟（MF32LT / `MF32L_CT 20221129`）**：写后 0/30/120 s `modemst1` md5 均不变，**120→150 s 之间变化**。
+- **正确流程**：写入 → 轮询 `md5sum /dev/mmcblk0p4` 直到变化（典型 2–3 min，上限 5 min）→ 再 `sync; reboot` → 复查 `diag_nv read 6828` + `--dms-get-band-capabilities`。
+- 早重启 = 固件从分区重载旧 NV，写入静默丢失（这正是前几次"写了不生效/重启回退"的原因）。
+
+### 实测数据（MF32LT）
+
+| 阶段 | `diag_nv read 6828` (RAM) | `modemst1` md5 | `DMS GetBandCapabilities` | 锁 B40 |
+| :--- | :--- | :--- | :--- | :--- |
+| 出厂 | `95 00 00 00` | baseline | `1, 3, 5` | `DeviceUnsupported` |
+| 写全掩码 | `95 00 00 00 e0 01 00 00` | 未变 | `1, 3, 5` | `DeviceUnsupported` |
+| 等 150 s（EFS sync） | 同上 | **变化** | `1, 3, 5` | `DeviceUnsupported` |
+| 重启后 | 同上 | 已变 | **`1, 3, 5, 38, 39, 40, 41`** | **success** |
+
+- `NV 6828` 最终持久值：`95 00 00 00 e0 01 00 00`（B1/B3/B5/B8 + B38/B39/B40/B41）。
+- 能力表报告 `1, 3, 5, 38, 39, 40, 41`（B8 位在掩码中、NAS 偏好里可见，但本固件构建未把它列为 capability）。
+- `mmcli -m 0 --set-current-bands="eutran-40"` / `eutran-38` / `eutran-39` / `eutran-41` 均 `successfully set current bands`。
+
+### QCN 备份盘点（`备份/*.qcn`）
+
+QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `EFS_Backup/EFS_Dir|EFS_Data`（EFS 文件树，含 `/nv/item_files/rfnv/*` RF 校准）。
+
+| 文件 | NV 项 | EFS 文件 | IMEI | NV 6828 |
+| :--- | ---: | ---: | :--- | :--- |
+| `mf32.qcn`（78 KB） | 529 | **0** | 无 | `0x95` |
+| `868408030580779.qcn`（912 KB） | 1294 | **1179** | `868408030580779`（本机） | `0x95` |
+| `base.qcn`（912 KB） | 1294 | 1179 | 通用出厂 | `0x95` |
+
+- `868408030580779.qcn` 的 `EFS_Data` 与 `base.qcn` **逐字节相同**，只有 NV 数组（IMEI）不同 → 即本机原厂完整备份。
+- 三个 QCN 的 `NV 6828` 都是 `0x95`（B1/3/5/8），**都不含 TDD 位**；且 `NV 946` 在 `mf32.qcn` 为 `0x00044000`、另两个为 0。
+- 设备曾缺 **69 项 `/nv/item_files/rfnv/*`**（QCN 有、设备无）；用 `diag_efs put` 全部写入（read-back MATCH）后，**同样必须按上面的 §sync 等待**才持久，否则重启丢失。
+
+### 文档
+
+- `Docs/QUALCOMM_MSM8916_BASEBAND_BAND_UNLOCKING_GUIDE.md`：
+  - §1 补 MF32LT 实测（能力表 `1,3,5,38,39,40,41`，无需 patch 固件）。
+  - §5.1 补 MF32LT 实测掩码 `95 00 00 00 e0 01 00 00`。
+  - §6.1 重写为**持久化关键章节**（`sync` 不够 → 轮询 modemst1 md5 → 再重启；含实测时间表）。
+  - 新增 **§9「能力表来自持久化 NV 6828，不是固件常量」**（症状、机制、实测证明、QCN 恢复与 `rfnv` 说明）。
+
+### 遗留
+
+- 实际注册仍受 eSIM 未激活 + `sim-pin2`/`fixed-dialing` + PLMN 不匹配影响（与频段无关，属预期）。
+- `manufacturer`/`model` 仍是 `'0'`（固件回退常量，NV/EFS 不影响；见 §9 之外的历史记录）。
+
 ## 2026-11-21 会话摘要（历史）
 
 ### WiFi / WCNSS 根因

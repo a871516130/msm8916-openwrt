@@ -18,6 +18,13 @@ This document provides a comprehensive, step-by-step technical guide on unlockin
 | **LTE (TDD)** | *None* | **B38 (2600)**, **B40 (2300)**, **B41 (2500 - BSNL/Jio)** |
 | **WCDMA/UMTS**| B1 (2100), B5 (850), B8 (900) | B1, B5, B8 |
 
+> **Verified on MF32LT** (`MF32L_CT 20221129`, RF front end QFE2320/2340 +
+> QFE1520/2520): factory capability reported `1, 3, 5`; after persisting
+> `NV 6828 = 95 00 00 00 e0 01 00 00` the capability table became
+> **`1, 3, 5, 38, 39, 40, 41`** and `eutran-38/39/40/41` could be locked.
+> **No firmware patch was required** — the capability table is a view over
+> persisted `NV 6828` (see §9).
+
 ---
 
 ## 2. Safety First: Partition & NVRAM Backups
@@ -125,6 +132,14 @@ LTE band bits are indexed as `1 << (Band - 1)` stored in a 64-bit little-endian 
 d5 00 08 08 a0 01
 ```
 
+> **MF32LT measured value.** The value actually persisted on MF32LT is
+> `95 00 00 00 e0 01 00 00` — byte 0 `0x95` sets B1/B3/B5/B8, byte 4 `0xE0`
+> sets B38/B39/B40, byte 5 `0x01` sets B41. The resulting capability table
+> reported **`1, 3, 5, 38, 39, 40, 41`** (B8 is set in the mask and appears in
+> the NAS preference, but this firmware build does not declare it as a
+> capability). The `d5 00 08 08 a0 01` example above additionally sets
+> B7/B20/B28, which MF32LT's RF front end does not tune.
+
 ### 5.2 WCDMA & GSM Band Mask (NV 1877 - `NV_RF_BC_CONFIG_I`)
 - Bit 7: GSM DCS 1800
 - Bit 8: GSM EGSM 900
@@ -208,13 +223,82 @@ write_nv(ser, 1877, "8003680400000200")
 ser.close()
 ```
 
-### Step 6.1: Commit Changes to Flash
-Flush write buffers through the AP to eMMC:
-```bash
-ssh root@192.168.8.1 "sync"
-```
+### Step 6.1: Commit Changes to Flash (CRITICAL — Read This)
 
-Restart ModemManager to trigger a clean capabilities query:
+> **`sync` alone does NOT persist NV writes.** This is the single most common
+> reason band unlocks "work until reboot, then revert".
+
+#### Why `sync` is not enough
+
+The DIAG `NV_WRITE_F` (0x27) command writes into the **modem's in-RAM EFS
+cache**, not directly to eMMC. Persistence happens only when the modem
+firmware's own **EFS sync timer** fires and the `rmtfs` daemon flushes the
+dirty pages back to the `modemst1`/`modemst2` partitions.
+
+- AP-side `sync` only flushes the **AP's** page cache. It does not touch the
+  modem's RAM cache.
+- Measured sync latency on MF32LT: the `modemst1` (`/dev/mmcblk0p4`) md5
+  changes **between 120 s and 150 s** after the write (the modem batches
+  writes into its periodic sync window). It is **not** instant.
+
+#### The reliable procedure
+
+1. **Write the NV items** (e.g. `diag_nv write 6828 ...` or the Python
+   DIAG script above).
+2. **Poll the partition md5 until it changes.** Do **not** reboot before this:
+
+   ```bash
+   # Capture baseline
+   P4_BEFORE=$(ssh root@192.168.8.1 "md5sum /dev/mmcblk0p4 | cut -d' ' -f1")
+   P5_BEFORE=$(ssh root@192.168.8.1 "md5sum /dev/mmcblk0p5 | cut -d' ' -f1")
+
+   # Wait for the modem to flush (poll every 10 s, up to 5 min)
+   for i in $(seq 1 30); do
+       sleep 10
+       P4=$(ssh root@192.168.8.1 "md5sum /dev/mmcblk0p4 | cut -d' ' -f1")
+       if [ "$P4" != "$P4_BEFORE" ]; then
+           echo "EFS sync observed at ~$((i*10)) s (p4 changed)"
+           break
+       fi
+   done
+   ```
+
+3. **Only after the md5 changes**, reboot:
+   ```bash
+   ssh root@192.168.8.1 "sync; reboot"
+   ```
+
+4. **Verify after reboot** that the NV item survived **and** that the
+   capability table reflects it:
+   ```bash
+   ssh root@192.168.8.1 "diag_nv read 6828"            # must show e0 01 ...
+   ssh root@192.168.8.1 "qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities"
+   # expected: LTE bands: '1, 3, 5, 38, 39, 40, 41'
+   ```
+
+#### Empirically measured on MF32LT (firmware `MF32L_CT 20221129`)
+
+| Time after write | `/dev/mmcblk0p4` md5 | `diag_nv read 6828` (RAM) | Persistent? |
+| :--- | :--- | :--- | :--- |
+| 0 s | unchanged | new value | no |
+| 30 s | unchanged | new value | no |
+| 120 s | unchanged | new value | no |
+| **150 s** | **changed** | new value | **yes** |
+| after reboot | changed | **new value** | **yes** |
+
+> **Rule of thumb:** after any `NV_WRITE_F`, wait until the `modemst1` md5
+> changes (typically 2–3 min) before rebooting. If you reboot early, the modem
+> reloads the old NV from the partition and your write is silently lost.
+
+#### Why `rmtfs` runs read-write (do not add `-r`)
+
+`/etc/init.d/rmtfs` intentionally launches `rmtfs -P -s` (shared-memory
+backend, read-write). The modem firmware runs a periodic EFS sync; if `rmtfs`
+rejects the write, the modem panics with a fatal SSR crash. Stock Android's
+`rmt_storage` likewise runs full read-write.
+
+#### Restart ModemManager (optional, for a clean query)
+
 ```bash
 ssh root@192.168.8.1 "/etc/init.d/modemmanager restart"
 ```
@@ -326,3 +410,115 @@ uci set network.modem.preferredmode='4g'
 uci commit network
 /etc/init.d/network reload
 ```
+
+---
+
+## 9. Capability Table Comes From NV 6828 (Not the Firmware)
+
+> **This section corrects a widespread misconception.** On MSM8916
+> `MPSS.DPM.1.0` firmware, `DMS GetBandCapabilities` is **not** a
+> compile-time constant. It is derived from the **persisted** value of
+> `NV 6828` (`NV_LTE_BC_CONFIG_I`). This was proven empirically on MF32LT
+> (firmware `MF32L_CT 20221129`).
+
+### 9.1 The symptom that misleads everyone
+
+If you write `NV 6828 = 95 00 00 00 e0 01 00 00` (B1/3/5/8/38/39/40/41) and
+immediately try to lock a TDD band, you get:
+
+```text
+$ mmcli -m 0 --set-current-bands="eutran-40"
+error: ... QMI protocol error (25): 'DeviceUnsupported'
+```
+
+…and the capability table still reads only `1, 3, 5`. It looks like the
+firmware hardcodes B1/3/5. **It does not.**
+
+### 9.2 What actually happens
+
+`DMS GetBandCapabilities` reads `NV 6828` **from the persisted partition**
+(`modemst1`), not from the modem's RAM copy. If your write is still sitting in
+the RAM cache (not yet flushed by the modem EFS sync timer), the query returns
+the **old** value — hence `1, 3, 5` and `DeviceUnsupported`.
+
+Once the write is flushed (see §6.1) and the modem reboots, the **same
+query** returns the full TDD set, and band locking succeeds:
+
+```text
+# After EFS sync + reboot, with NV 6828 = 95 00 00 00 e0 01 00 00:
+$ qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities
+    LTE bands: '1, 3, 5, 38, 39, 40, 41'
+
+$ mmcli -m 0 --set-current-bands="eutran-40"
+successfully set current bands in the modem
+
+$ mmcli -m 0 --set-current-bands="eutran-38"
+successfully set current bands in the modem
+```
+
+### 9.3 Empirical proof (MF32LT, `MF32L_CT 20221129`)
+
+| Step | `diag_nv read 6828` (RAM) | `modemst1` md5 | `DMS GetBandCapabilities` | Lock B40 |
+| :--- | :--- | :--- | :--- | :--- |
+| Factory | `95 00 00 00` | baseline | `1, 3, 5` | `DeviceUnsupported` |
+| Write full mask | `95 00 00 00 e0 01 00 00` | **unchanged** | `1, 3, 5` | `DeviceUnsupported` |
+| Wait 150 s (EFS sync) | `95 00 00 00 e0 01 00 00` | **changed** | `1, 3, 5` | `DeviceUnsupported` |
+| Reboot | `95 00 00 00 e0 01 00 00` | changed | **`1, 3, 5, 38, 39, 40, 41`** | **success** |
+
+> **Takeaway:** the capability table is a **view over persisted NV 6828**.
+> A RAM-only write changes nothing the firmware reports. Persist first, then
+> the TDD bands become visible *and* lockable.
+
+### 9.4 Why this matters
+
+- **No firmware patch is required** to enable LTE TDD on MSM8916 devices whose
+  RF front end supports it (e.g. QFE2320/2340 MMMB PA + QFE1520/2520).
+- The only requirement is that the **NV 6828 write reaches the partition**
+  (see §6.1).
+- This also explains why earlier "firmware is hardcoded to B1/3/5" reports were
+  wrong: they were observing a **non-persisted** write.
+
+### 9.5 Caveats
+
+- Persisting a band in `NV 6828` makes it **declared and lockable**, but does
+  not by itself guarantee registration on that band — RF calibration
+  (`/nv/item_files/rfnv/*`) and carrier provisioning must also be valid.
+- Some RF paths need per-band calibration data. If a band is declared but the
+  device cannot attach, check the corresponding `rfnv` entries (see §9.6).
+
+### 9.6 Restoring RF calibration from a QCN backup
+
+A QCN file is an **OLE compound document** containing:
+- `NV_NUMBERED_ITEMS/NV_ITEM_ARRAY` — the numbered NV items (NV 550, 6828, 1877, …)
+- `EFS_Backup/EFS_Dir` + `EFS_Data` — the EFS file tree, including
+  `/nv/item_files/rfnv/*` (RF calibration)
+
+QCN files found on this project's backup volume:
+
+| File | NV items | EFS files | IMEI | NV 6828 |
+| :--- | :--- | :--- | :--- | :--- |
+| `mf32.qcn` | 529 | **0** | absent | `0x95` |
+| `868408030580779.qcn` | 1294 | **1179** | `868408030580779` (this device) | `0x95` |
+| `base.qcn` | 1294 | 1179 | generic factory | `0x95` |
+
+`868408030580779.qcn` is the **original full backup of this unit** and is the
+only one with a complete RF calibration set. Its `EFS_Data` is byte-identical
+to `base.qcn`; only the NV array (IMEI) differs.
+
+Restoring the missing `rfnv` entries is done with `diag_efs put`, then the
+**same §6.1 persistence wait** applies:
+
+```bash
+# For each missing /nv/item_files/rfnv/<id>:
+scp <id>.bin root@192.168.8.1:/root/
+ssh root@192.168.8.1 "diag_efs put /root/<id>.bin /nv/item_files/rfnv/<id> --force"
+# -> "<path>: wrote N bytes; read-back N bytes -> MATCH"
+```
+
+Then poll `modemst1` md5 (§6.1) before rebooting.
+
+> **Note:** `diag_efs put` writes into the same RAM EFS cache as
+> `NV_WRITE_F`. The read-back `MATCH` confirms the RAM copy only; the
+> partition is updated on the next modem EFS sync. Rebooting before that
+> loses the change.
+
