@@ -422,6 +422,7 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   - `NV_ITEM_ARRAY` = 136 字节/项：`88 00 01 00` + u32 item_id + 128B 数据。
   - EFS = `EFS_Dir`/`EFS_Data` 存储成对；子流名（如 `0000007F`）为文件 ID，`EFS_Dir/<id>` 存路径（部分含 8 字节头），`EFS_Data/<id>` 存数据。
   - 实测 `868408030580779.qcn`：NV 1294 项、rfnv 1169 个、跳过非 rfnv 310 个；解析 1.5s。
+    - **来源元数据**（`Mobile_Property_Info`）：`MF32L_CT 20221129` + `QMSL 6.1.314 (Backup_AllNVs_NoNVDefXML)` → 由 QMSL 以「备份全部 NV、不带 NV 定义 XML」模式导出，是**工具侧 NV 定义超集**，不是本机实际 NV/EFS 子集。`868` 与 `base` 的 **EFS 1479 个文件逐字节相同**，NV 仅 550 不同；`mf32.qcn` 为更老的 QMSL 6.1.124（529 NV、无 EFS）。
 - **刷入脚本** `packages/luci-app-cellular/root/usr/sbin/qcn-flash`（sh，进度写 `/tmp/qcn-progress`，与 `imei-write-flow`/`imei-nv-restore.sh` 共用 `/var/run/imei-flow.pid` 单实例锁）：
   1. 校验 OLE 签名/大小
   2. `qcn-parse.lua` 解析 → NV/EFS（不做自动备份：需要回滚时先用页面「备份 NV 分区」）
@@ -438,7 +439,7 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   - `868408030580779.qcn`（默认全量 `--all-efs`）：NV 1240/1294（52 项失败）、EFS **1461/1479** 写入成功 + **18 项跳过**（QCN 有、本固件无此目录/文件）、0 失败、**0 未持久化**，同步 50s；IMEI/频段保留，能力表 `1,3,5,8,38,39,40,41`。
     - NV 52 项失败分类：38 项「写接受但读回不同」（`status=0x0000` + `VERIFY: MISMATCH`，固件忽略/重算，多为只读或派生项）；8 项「无 0x27 回复」（本固件不支持的 NV ID）；3 项 `status=0x009C`、1 项 `status=0x0093`（写入被拒，如 NV 4930 是 GNSS/IZAT 配置 `time.izatcloud.net`）；2 项被 modem 跳过（NV 910/579 是 CDMA/EVDO 账号串）。
     - 很多高位 ID 是**按订阅号复制的副本**：`0x1154B/0x2154B/0x3154B`（70987/136523/202059）、`0x20039/0x30039/0x40039`（131129/196665/262201）等，单订阅固件不认 sub1/sub2 → 无回复。
-    - EFS 18 项跳过集中在 `tdscdma/rrc/*`、`policyman/*`、`pbm/*`、部分 `nas/mmode` —— 本固件没有这些目录（`opendir` 返回 ENOENT），`diag_efs` 建不出来。
+    - EFS 18 项跳过（**父目录不存在**，`opendir` ENOENT）：CDMA/EVDO 的 `modem/1x/*`、`data/1x/707/*`、`data/3gpp2/*`（4）、`modem/hdr/*`；`policyman/*`（3）；`modem/lte/rrc/cap/*`、`modem/lte/rrc/csp/*`、`modem/lte/ML1/*`；`modem/data/3gpp/lteps/*`（4）、`modem/data/3gpp/ps/*`。本机 RAT 为 `gsm-umts, lte, tds`（无 CDMA）。
   - HTTP 端到端（multipart 上传 → 后台启动 → 进度轮询）与非法文件拒绝均验证通过。
 
 ### 遗留

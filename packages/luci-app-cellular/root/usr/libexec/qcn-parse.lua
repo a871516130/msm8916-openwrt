@@ -308,8 +308,23 @@ if want_efs ~= "none" then
 end
 
 ---------------------------------------------------------------------------
--- 元数据
+-- 元数据（含 QCN 来源：Mobile_Property_Info 里的固件版本 + 生成工具）
 ---------------------------------------------------------------------------
+local origin, tool = "", ""
+do
+	local mpi = find_stream("Mobile_Property_Info")
+	if mpi then
+		local raw = read_stream(mpi)
+		local strs = {}
+		for seg in raw:gmatch("[%w%s%._%(%)%-/:%+]+") do
+			seg = seg:gsub("^%s+", ""):gsub("%s+$", "")
+			if #seg >= 6 then strs[#strs + 1] = seg end
+		end
+		origin = strs[1] or ""
+		tool = strs[2] or ""
+	end
+end
+
 do
 	local m = io.open(outdir .. "/meta.txt", "w")
 	if m then
@@ -321,6 +336,8 @@ do
 		m:write("nv550=", nv_has550 and "1" or "0", "\n")
 		m:write("nv6828=", nv_has6828 and "1" or "0", "\n")
 		m:write("bandpref=", bandpref, "\n")
+		m:write("origin=", origin, "\n")
+		m:write("tool=", tool, "\n")
 		m:close()
 	end
 end

@@ -106,7 +106,7 @@ EFS_COUNT=${efs_count:-0}
 if [ "$EFS_MODE" != "none" ] && [ "$EFS_COUNT" -le 0 ]; then
 	EFS_MODE=none   # 该 QCN 没有所选范围内的 EFS，跳过 EFS 步骤
 fi
-set_step "step2-done: ✅ 解析完成（NV $NV_COUNT 项，EFS $EFS_COUNT 个，bandpref=0x${bandpref:-?}）"
+set_step "step2-done: ✅ 解析完成（NV $NV_COUNT 项，EFS $EFS_COUNT 个，来源 ${origin:-?}，bandpref=0x${bandpref:-?}）"
 
 # 记录基线 md5：step5 用它判断 modem 是否已把 RAM EFS 缓存刷到分区
 P4_BASE=$(md5p /dev/mmcblk0p4)
@@ -285,7 +285,7 @@ CAPS=$(timeout 20 qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities 2>/dev
 [ -n "$BP" ] || fail "验证失败：读不到 NV 6828"
 [ -n "$CAPS" ] || CAPS="(未取到)"
 echo "  IMEI: $IMEI_LINE" >> "$LOG"
-set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS 写入 $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD，未持久化 $EFS_MISS）| 同步 ${SYNC_SEC}s | NV6828=$BP | LTE能力=$CAPS"
+set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS 写入 $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD，未持久化 $EFS_MISS）| 同步 ${SYNC_SEC}s | 来源 ${origin:-?} | NV6828=$BP | LTE能力=$CAPS"
 
 # 成功：清理工作目录（保留日志）
 rm -rf "$WORK"
