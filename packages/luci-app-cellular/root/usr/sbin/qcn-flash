@@ -32,6 +32,7 @@
 PROG=/tmp/qcn-progress
 PIDF=/var/run/imei-flow.pid          # 与 imei-write-flow / imei-nv-restore 共用锁
 LOG=/root/qcn-flash.log
+LAST=/root/qcn-last.txt              # 上次刷入摘要（页面显示，跨重启保留）
 WORK=/tmp/qcn-work
 PARSER=/usr/libexec/qcn-parse.lua
 
@@ -71,6 +72,7 @@ set_step() { echo "$1" > "$PROG"; echo "[$(date +%H:%M:%S)] $1" >> "$LOG"; }
 fail() {
 	set_step "error: $1"
 	echo "[$(date +%H:%M:%S)] ERROR: $1" >> "$LOG"
+	printf '%s 失败：%s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" > "$LAST"
 	rm -f "$WORK"/_nv_*.bak.* 2>/dev/null
 	exit 1
 }
@@ -99,7 +101,29 @@ OUT=$(lua "$PARSER" "$QCN" "$WORK" $PARSER_FLAG 2>&1)
 RC=$?
 [ $RC -eq 0 ] || fail "解析失败: $(echo "$OUT" | tail -1)"
 [ -f "$WORK/meta.txt" ] || fail "解析未生成 meta.txt"
-. "$WORK/meta.txt" 2>/dev/null
+
+# 读取 meta.txt：只认白名单键，值已由解析器做 shell 引用。
+# 不用 `.` 直接 source —— 值里一旦出现未转义的括号/空格，sh 会以语法
+# 错误静默退出（本脚本会卡在 step2，页面只显示"解析中"）。
+load_meta() {
+	while IFS= read -r line; do
+		case "$line" in
+			*=*) ;;
+			*) continue ;;
+		esac
+		key=${line%%=*}
+		val=${line#*=}
+		case "$key" in
+			nv_count|efs_count|efs_rfnv|efs_skipped|efs_missing_data|nv550|nv6828|bandpref|origin|tool) ;;
+			*) continue ;;
+		esac
+		case "$val" in
+			\'*\') eval "$key=$val" ;;        # 已引用：按 shell 字面量赋值
+			*) eval "$key=\"\$val\"" ;;      # 未引用：整串按字面赋值
+		esac
+	done < "$WORK/meta.txt"
+}
+load_meta
 NV_COUNT=${nv_count:-0}
 EFS_COUNT=${efs_count:-0}
 [ "$NV_COUNT" -gt 0 ] || fail "QCN 中没有 NV 项"
@@ -286,6 +310,9 @@ CAPS=$(timeout 20 qmicli -p -d /dev/wwan0qmi0 --dms-get-band-capabilities 2>/dev
 [ -n "$CAPS" ] || CAPS="(未取到)"
 echo "  IMEI: $IMEI_LINE" >> "$LOG"
 set_step "done: ✅ QCN 刷入完成 | NV $NV_OK/$NV_COUNT（跳过 $NV_SKIP，失败 $NV_BAD）| EFS 写入 $EFS_OK/$EFS_COUNT（跳过 $EFS_SKIP，失败 $EFS_BAD，未持久化 $EFS_MISS）| 同步 ${SYNC_SEC}s | 来源 ${origin:-?} | NV6828=$BP | LTE能力=$CAPS"
+printf '%s 成功：NV %s/%s（跳过 %s，失败 %s）· EFS %s/%s（跳过 %s，未持久化 %s）· 来源 %s\n' \
+	"$(date '+%Y-%m-%d %H:%M')" "$NV_OK" "$NV_COUNT" "$NV_SKIP" "$NV_BAD" \
+	"$EFS_OK" "$EFS_COUNT" "$EFS_SKIP" "$EFS_MISS" "${origin:-未知}" > "$LAST"
 
 # 成功：清理工作目录（保留日志）
 rm -rf "$WORK"

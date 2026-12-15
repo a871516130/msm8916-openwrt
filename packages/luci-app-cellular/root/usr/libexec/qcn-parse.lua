@@ -9,7 +9,8 @@
 --   nv.txt       每行一个 NV 项: "<item_id> <128字节hex>"
 --   efs.list     每行一个 EFS 文件: "<序号>\t<efs 路径>"
 --   efs/<序号>   对应 EFS 文件内容（原始字节）
---   meta.txt     key=value 汇总（计数、NV550/6828 是否存在、bandpref）
+--   meta.txt     key=value 汇总（计数、NV550/6828 是否存在、bandpref、来源）
+--                字符串值已做 shell 引用，可直接被 `. meta.txt` 加载
 --
 -- QCN 结构（实测于 MF32LT 备份）:
 --   NV_ITEM_ARRAY  流 = 136 字节/项: 88 00 01 00 + u32 item_id + 128B 数据
@@ -26,6 +27,12 @@ local ENDC = 4294967294                       -- 0xFFFFFFFE
 local function die(msg)
 	io.stderr:write("qcn-parse: " .. msg .. "\n")
 	os.exit(2)
+end
+
+-- meta.txt 由 qcn-flash 用 `. meta.txt` 加载，值必须能被 shell 安全解析
+-- （origin/tool 含空格与括号，不转义会导致 sh 语法错误并直接退出）
+local function shq(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
 local function u16(s, o)
@@ -336,8 +343,8 @@ do
 		m:write("nv550=", nv_has550 and "1" or "0", "\n")
 		m:write("nv6828=", nv_has6828 and "1" or "0", "\n")
 		m:write("bandpref=", bandpref, "\n")
-		m:write("origin=", origin, "\n")
-		m:write("tool=", tool, "\n")
+		m:write("origin=", shq(origin), "\n")
+		m:write("tool=", shq(tool), "\n")
 		m:close()
 	end
 end

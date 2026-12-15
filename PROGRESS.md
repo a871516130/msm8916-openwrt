@@ -422,6 +422,7 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   - `NV_ITEM_ARRAY` = 136 字节/项：`88 00 01 00` + u32 item_id + 128B 数据。
   - EFS = `EFS_Dir`/`EFS_Data` 存储成对；子流名（如 `0000007F`）为文件 ID，`EFS_Dir/<id>` 存路径（部分含 8 字节头），`EFS_Data/<id>` 存数据。
   - 实测 `868408030580779.qcn`：NV 1294 项、rfnv 1169 个、跳过非 rfnv 310 个；解析 1.5s。
+  - `meta.txt` 的字符串值（`origin`/`tool`）做 shell 引用（`shq()`），因为 `qcn-flash` 要读取它；`tool=QMSL 6.1.314 (Backup_AllNVs_NoNVDefXML)` 这种带括号空格的值未引用会让 `sh` 语法错误并**静默退出**（见下方"打包/安装验证"）。
     - **来源元数据**（`Mobile_Property_Info`）：`MF32L_CT 20221129` + `QMSL 6.1.314 (Backup_AllNVs_NoNVDefXML)` → 由 QMSL 以「备份全部 NV、不带 NV 定义 XML」模式导出，是**工具侧 NV 定义超集**，不是本机实际 NV/EFS 子集。`868` 与 `base` 的 **EFS 1479 个文件逐字节相同**，NV 仅 550 不同；`mf32.qcn` 为更老的 QMSL 6.1.124（529 NV、无 EFS）。
 - **刷入脚本** `packages/luci-app-cellular/root/usr/sbin/qcn-flash`（sh，进度写 `/tmp/qcn-progress`，与 `imei-write-flow`/`imei-nv-restore.sh` 共用 `/var/run/imei-flow.pid` 单实例锁）：
   1. 校验 OLE 签名/大小
@@ -432,7 +433,7 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   6. 复位 modem（先 `remoteproc stop/start` 再 `modemmanager restart`，否则 MM 可能一直 "No modems were found"），然后**逐项 stat 校验 EFS 持久化**（modem 重启后 stat 读的是分区持久值）；若有未持久化项，补写→等一次同步→再复位→再校验（一轮）
 - **选项**（页面复选框）：`保留当前 LTE 频段偏好（跳过 NV 6828）`、`保留当前 IMEI（跳过 NV 550）`，EFS 范围 = **全部 EFS（全量，默认）** / 仅 rfnv / 仅 NV。默认保留频段偏好与 IMEI。
 - **控制器** `cellular.lua`：新增 `cellular_qcn_progress` 端点；`setfilehandler` 改为按字段名路由（`backup`/`qcn`）流式落盘；新增 `act=qcnflash`（校验 OLE 签名后后台启动）。
-- **视图** `status.htm`：新增 QCN 段 + 进度框；轮询 JS 泛化为 `pollBox()`，同时驱动 IMEI 与 QCN 两个进度框。
+- **视图** `status.htm`：新增 QCN 段 + 进度框；轮询 JS 泛化为 `pollBox()`，同时驱动 IMEI 与 QCN 两个进度框。另显示**上次刷入摘要**（`qcn-flash` 成功/失败时写 `/root/qcn-last.txt`，跨重启保留，含时间/结果/来源/计数），刷新页面即可确认上次结果。
 - **实测（MF32LT）**：
   - `mf32.qcn`：NV 496/529 成功（32 项只读/受限项失败，1 项跳过），同步 65s，IMEI/频段保留。
   - `868408030580779.qcn --rfnv`：NV 1239/1294、EFS **1169/1169** 全部 MATCH，同步 20s；此前设备缺失的 **69 项 rfnv 全部恢复**（1169/1169 与 QCN 一致）。
@@ -441,6 +442,10 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
     - 很多高位 ID 是**按订阅号复制的副本**：`0x1154B/0x2154B/0x3154B`（70987/136523/202059）、`0x20039/0x30039/0x40039`（131129/196665/262201）等，单订阅固件不认 sub1/sub2 → 无回复。
     - EFS 18 项跳过（**父目录不存在**，`opendir` ENOENT）：CDMA/EVDO 的 `modem/1x/*`、`data/1x/707/*`、`data/3gpp2/*`（4）、`modem/hdr/*`；`policyman/*`（3）；`modem/lte/rrc/cap/*`、`modem/lte/rrc/csp/*`、`modem/lte/ML1/*`；`modem/data/3gpp/lteps/*`（4）、`modem/data/3gpp/ps/*`。本机 RAT 为 `gsm-umts, lte, tds`（无 CDMA）。
   - HTTP 端到端（multipart 上传 → 后台启动 → 进度轮询）与非法文件拒绝均验证通过。
+  - **打包/安装验证**（本次）：
+    - `make package/msm8916/luci-app-cellular/compile` 通过，产出 `luci-app-cellular-1.0-r17.apk`（依赖含 `diag-efs`），并在设备上 `apk add --allow-untrusted` 从 r14 升级到 r17，`qcn-flash`/`qcn-parse.lua`/`zh-cn.lmo` 均按预期落位。
+    - **发现并修复一个静默失败**：`meta.txt` 新增的 `tool=QMSL 6.1.314 (Backup_AllNVs_NoNVDefXML)` 带空格/括号，`qcn-flash` 用 `. meta.txt` 加载时 `sh` 语法错误直接退出 → 页面永远停在 "step2 解析中"，无任何报错。修复：解析器对字符串值做 shell 引用；`qcn-flash` 改用白名单 `load_meta()`（不再 `.` source），未引用值也按字面量赋值，两类写法都不会再终止脚本。
+    - 修复后实测 `--rfnv`：`step2-done` 正常显示来源，全流程 2 分 50 秒完成，`/root/qcn-last.txt` 写入成功摘要，页面显示"上次 QCN 刷入"行。
 
 ### 遗留
 

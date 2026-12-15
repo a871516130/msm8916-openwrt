@@ -385,8 +385,8 @@
         .. esc(translate("Upload the archive downloaded above; the NV partitions are written back and the modem is reset, then NV550/QMI/mmcli are verified."))
         .. "</span></form>"
 
-    -- QCN 刷入：上传 .qcn → qcn-flash 后台分步执行（校验→解析→备份当前NV→
-    -- 写NV→写EFS→等EFS同步落盘→复位验证），每步成功才进入下一步；
+    -- QCN 刷入：上传 .qcn → qcn-flash 后台分步执行（校验→解析→写NV→
+    -- 写EFS→等EFS同步落盘→复位并校验持久化），每步成功才进入下一步；
     -- 进度由页面下方轮询 cellular_qcn_progress 显示。
     h3(translate("QCN flash (NV / EFS)"))
     out[#out + 1] = "<form method=\"post\" action=\"\" enctype=\"multipart/form-data\">"
@@ -421,6 +421,17 @@
     out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("QCN flash progress")) .. "</label>"
         .. "<span id=\"qcn-progress\" class=\"imei-progress\">"
         .. esc(translate("idle - start a flash to see each step")) .. "</span></div>"
+
+    -- 上次刷入摘要（qcn-flash 成功/失败时写 /root/qcn-last.txt，跨重启保留）
+    do
+        local f = io.open("/root/qcn-last.txt", "r")
+        local last = f and f:read("*l")
+        if f then f:close() end
+        if last and #last > 0 then
+            out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Last QCN flash")) .. "</label>"
+                .. "<span class=\"hint\">" .. esc(last) .. "</span></div>"
+        end
+    end
 
     write("<div class=\"mmm-page\">" .. table.concat(out) .. "</div>")
 -%>

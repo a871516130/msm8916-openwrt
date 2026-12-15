@@ -380,5 +380,8 @@ msgstr "步骤：校验 → 解析 → 写 NV → 写 EFS → 等 modem EFS 同�
 msgid "QCN flash progress"
 msgstr "QCN 刷入进度"
 
+msgid "Last QCN flash"
+msgstr "上次 QCN 刷入"
+
 msgid "idle - start a flash to see each step"
 msgstr "空闲 —— 开始刷入后可看到每步状态"
