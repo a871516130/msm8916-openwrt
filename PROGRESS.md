@@ -424,18 +424,18 @@ QCN = OLE 复合文档：`NV_NUMBERED_ITEMS/NV_ITEM_ARRAY`（编号 NV 项）+ `
   - 实测 `868408030580779.qcn`：NV 1294 项、rfnv 1169 个、跳过非 rfnv 310 个；解析 1.5s。
 - **刷入脚本** `packages/luci-app-cellular/root/usr/sbin/qcn-flash`（sh，进度写 `/tmp/qcn-progress`，与 `imei-write-flow`/`imei-nv-restore.sh` 共用 `/var/run/imei-flow.pid` 单实例锁）：
   1. 校验 OLE 签名/大小
-  2. `qcn-parse.lua` 解析 → NV/EFS
-  3. **自动备份当前 NV 分区**（fsg/modemst1/modemst2 → `/root/qcn-backups/pre-flash-*.tar.gz`，含 manifest，可直接用页面「还原 NV 备份」回滚）
-  4. 写 NV（逐项 `diag_nv write`，依赖其内置 `VERIFY: MATCH`）
-  5. 写 EFS（`diag_efs put --force`，逐项 read-back MATCH；在 `/tmp/qcn-work` 内执行，使 diag_efs 的 `.bak` 预写备份随工作目录清理，不污染 EFS）
-  6. **等 EFS 同步落盘**（轮询 modemst1/2 md5，最长 300s；这是本会话确认的持久化关键，早重启会丢写）
-  7. 复位 modem（先 `remoteproc stop/start` 再 `modemmanager restart`，否则 MM 可能一直 "No modems were found"）并验证 NV6828 / IMEI 三处 / 能力表 / 抽样 rfnv
-- **选项**（页面复选框）：`保留当前 LTE 频段偏好（跳过 NV 6828）`、`保留当前 IMEI（跳过 NV 550）`，EFS 范围 = 仅 rfnv / 全部 EFS / 仅 NV。默认保留频段偏好与 IMEI。
+  2. `qcn-parse.lua` 解析 → NV/EFS（不做自动备份：需要回滚时先用页面「备份 NV 分区」）
+  3. 写 NV（逐项 `diag_nv write`，依赖其内置 `VERIFY: MATCH`）
+  4. 写 EFS（`diag_efs put --force`，逐项 read-back MATCH；在 `/tmp/qcn-work` 内执行，使 diag_efs 的 `.bak` 预写备份随工作目录清理，不污染 EFS）
+  5. **等 EFS 同步落盘**（轮询 modemst1/2 md5，最长 300s；这是本会话确认的持久化关键，早重启会丢写）
+  6. 复位 modem（先 `remoteproc stop/start` 再 `modemmanager restart`，否则 MM 可能一直 "No modems were found"）并验证 NV6828 / IMEI 三处 / 能力表 / 抽样 rfnv
+- **选项**（页面复选框）：`保留当前 LTE 频段偏好（跳过 NV 6828）`、`保留当前 IMEI（跳过 NV 550）`，EFS 范围 = **全部 EFS（全量，默认）** / 仅 rfnv / 仅 NV。默认保留频段偏好与 IMEI。
 - **控制器** `cellular.lua`：新增 `cellular_qcn_progress` 端点；`setfilehandler` 改为按字段名路由（`backup`/`qcn`）流式落盘；新增 `act=qcnflash`（校验 OLE 签名后后台启动）。
 - **视图** `status.htm`：新增 QCN 段 + 进度框；轮询 JS 泛化为 `pollBox()`，同时驱动 IMEI 与 QCN 两个进度框。
 - **实测（MF32LT）**：
   - `mf32.qcn`：NV 496/529 成功（32 项只读/受限项失败，1 项跳过），同步 65s，IMEI/频段保留。
   - `868408030580779.qcn --rfnv`：NV 1239/1294、EFS **1169/1169** 全部 MATCH，同步 20s；此前设备缺失的 **69 项 rfnv 全部恢复**（1169/1169 与 QCN 一致）。
+  - `868408030580779.qcn`（默认全量 `--all-efs`）：NV 1240/1294（52 项只读）、EFS **1461/1479** 写入成功 + **18 项跳过**（QCN 有、本固件无此文件）、0 失败，同步 5s；IMEI/频段保留，能力表 `1,3,5,8,38,39,40,41`。
   - HTTP 端到端（multipart 上传 → 后台启动 → 进度轮询）与非法文件拒绝均验证通过。
 
 ### 遗留

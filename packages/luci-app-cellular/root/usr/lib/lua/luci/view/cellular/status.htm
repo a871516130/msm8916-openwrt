@@ -406,19 +406,16 @@
         .. "</span></div>"
         .. "<div class=\"row\"><label>" .. esc(translate("EFS scope")) .. "</label>"
         .. "<select name=\"efs_scope\">"
-        .. "<option value=\"rfnv\" selected=\"selected\">"
+        .. "<option value=\"all\" selected=\"selected\">"
+        .. esc(translate("All EFS files (full QCN)")) .. "</option>"
+        .. "<option value=\"rfnv\">"
         .. esc(translate("RF calibration only (/nv/item_files/rfnv)")) .. "</option>"
-        .. "<option value=\"all\">" .. esc(translate("All EFS files")) .. "</option>"
         .. "<option value=\"none\">" .. esc(translate("NV items only")) .. "</option>"
         .. "</select></div>"
         .. "<div class=\"row\"><button type=\"submit\" class=\"btn primary\">"
         .. esc(translate("Flash QCN")) .. "</button></div>"
         .. "<span class=\"hint\">"
-        .. esc(translate("Steps: validate -> parse -> back up NV -> write NV -> write EFS -> wait for modem EFS sync -> reset and verify. Each step must succeed before the next starts."))
-        .. "</span>"
-        .. "<span class=\"hint\">"
-        .. esc(translate("A pre-flash NV partition backup is created automatically (latest: %s).")
-            :format(d.qcn_backup_latest or "--"))
+        .. esc(translate("Steps: validate -> parse -> write NV -> write EFS -> wait for modem EFS sync -> reset and verify. Each step must succeed before the next starts."))
         .. "</span></form>"
 
     out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("QCN flash progress")) .. "</label>"

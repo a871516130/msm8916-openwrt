@@ -700,10 +700,10 @@ function action_status()
 				else
 					opts = opts .. " --no-keep-imei"
 				end
-				local scope = luci.http.formvalue("efs_scope") or "rfnv"
-				if scope == "all" then opts = opts .. " --all-efs"
+				local scope = luci.http.formvalue("efs_scope") or "all"
+				if scope == "rfnv" then opts = opts .. " --rfnv"
 				elseif scope == "none" then opts = opts .. " --no-efs"
-				else opts = opts .. " --rfnv" end
+				else opts = opts .. " --all-efs" end
 				luci.sys.exec("/usr/sbin/qcn-flash %s %s >/dev/null 2>&1 &" % { QCN_TMP, opts })
 				msg = luci.util.urlencode("QCN 刷入已启动（后台分步执行，页面下方逐步显示每步状态）")
 			end
@@ -862,12 +862,6 @@ function action_status()
 			"tar xzf " .. _lb .. " manifest.txt -O 2>/dev/null | sed -n 's/^imei=//p'") or ""
 		d.nv_backup_imei = _mi:gsub("%s+$", "")
 	end
-
-	-- 最新一次 QCN 刷入前的 NV 分区备份（自动生成，可用于回滚），供页面提示。
-	d.qcn_backup_latest = ""
-	local _qb = (luci.sys.exec(
-		"ls -1t /root/qcn-backups/pre-flash-*.tar.gz 2>/dev/null | head -1") or ""):gsub("%s+$", "")
-	if _qb ~= "" then d.qcn_backup_latest = _qb:match("([^/]+)$") or _qb end
 
 	-- 当前强制运营商配置（运营商配置下拉），缺省 auto
 	d.force_carrier = "auto"
