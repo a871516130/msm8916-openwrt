@@ -6,6 +6,7 @@ Only **two** boards in this project have a power button:
 | :---- | :-------- | :----------- |
 | `mifib-v12` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
 | `mf800b` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
+| `mf32lt` | `pm8941_pwrkey` (PMIC PON) | GPIO 34, also the recovery key |
 | `hmuf02v5`, `uf02`, `ufi001b`, `ufi003`, `uz801` | none | GPIO 37 / GPIO 23 — plain reset, no power key |
 
 On the buttonless boards `pwrkey-monitor` is not started and the handler is

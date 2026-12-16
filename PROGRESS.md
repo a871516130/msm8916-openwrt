@@ -31,6 +31,10 @@
 - 我们 dts 把它改成了 `KEY_POWER`（短按 LCD / 双击重启 / 长按关机），
   但 `generate_firmware.sh` 的按板 recovery 键自动检测**只有** `mifib-v12/mf800b`（GPIO102），
   mf32lt 不在列表 → 我们出货的 aboot **从未编入 `RECOVERY_KEY_GPIO`** → 该功能丢失。
+  - **【2026-12-16 用户纠正】GPIO34 是「复位键」，不是电源键；电源键是 PMIC 的 `pm8941_pwrkey`（PON），两者独立。**
+    此前把 GPIO34 映射成 `KEY_POWER` 是错的：按复位键会走 `/etc/rc.button/power`（双击重启、长按关机），
+    `/etc/rc.button/reset` 永远不会触发。已改为 `KEY_RESTART` + `label = "Reset"`，恢复复位键语义
+    （长按 5 s 恢复出厂；开机按住仍是 recovery，由 lk2nd 直接采样 GPIO34，不受影响）。
 - 改动：`case "$FW_NAME" in *mf32lt*) _auto_gpio=34; _auto_low=1 ;; esac`。
 - **上机验证前提**：`/sys/kernel/debug/gpio` 读得 `gpio34 : in high func0 2mA pull up`
   → 空闲高 + 上拉 + active-low → 未按时读高（不触发），仅按住时读低。

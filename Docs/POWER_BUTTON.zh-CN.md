@@ -8,6 +8,7 @@
 | :---- | :-------- | :----------- |
 | `mifib-v12` | `pm8941_pwrkey`（PMIC PON） | GPIO 102，同时也是恢复键 |
 | `mf800b` | `pm8941_pwrkey`（PMIC PON） | GPIO 102，同时也是恢复键 |
+| `mf32lt` | `pm8941_pwrkey`（PMIC PON） | GPIO 34，同时是 recovery 键 |
 | `hmuf02v5`、`uf02`、`ufi001b`、`ufi003`、`uz801` | 无 | GPIO 37 / GPIO 23——普通 reset，没有电源键 |
 
 在没有按钮的板子上，`pwrkey-monitor` 不会启动，处理程序也永远不会被调用；

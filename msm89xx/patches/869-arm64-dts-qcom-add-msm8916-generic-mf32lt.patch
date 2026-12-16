@@ -13,7 +13,7 @@
 + *   battery gauge    bat_1..bat_4   GPIO19/22/21/20  blue, active high
 + *   status trio      GPIO28 red / GPIO30 green / GPIO29 blue
 + *   Wi-Fi lamp       GPIO27         blue, -> blue:wlan
-+ *   power button     GPIO34         active low, reports KEY_POWER
++ *   reset button     GPIO34         active low, reports KEY_RESTART
 + *   SIM mux          GPIO24 sim_en (held low by the hog below),
 + *                    GPIO49 tray select, GPIO50/51 eSIM1/eSIM2
 + *                    exposed as gpio-leds, driven by etc/init.d/sim-select
@@ -198,15 +198,15 @@
 +};
 +
 +/*
-+ * Power button (stock key_freset, GPIO34, active low).  Reports KEY_POWER,
-+ * so the shared handlers apply: short press = nothing, double press =
-+ * reboot, 4 s hold = power off (etc/rc.button/power), one press inside the
-+ * preinit window = failsafe.
++ * Reset button (stock key_freset, GPIO34, active low).  Reports KEY_RESTART,
++ * so etc/rc.button/reset applies (5 s hold = factory reset), and a press in
++ * the preinit window = failsafe.  The power key is the PMIC pwrkey
++ * (pm8916 PON): pwrkey-monitor -> etc/rc.button/power.
 + */
 +&button_restart {
 +	gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
-+	linux,code = <KEY_POWER>;
-+	label = "Power";
++	linux,code = <KEY_RESTART>;
++	label = "Reset";
 +};
 +
 +&button_default {
