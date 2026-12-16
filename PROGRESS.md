@@ -99,8 +99,55 @@
   （`/sys/bus/platform/drivers/pm8916-pon/200f000.spmi:pmic@0:pon@800`），
   `pon@800` 的 `reg=0x800`、`compatible=qcom,pm8916-pon` 都正常。
 
-### 待验证
-- 内核重编（`make -j8`，patch 变更触发 build_dir 重解压）→ 刷机 → 关机后按电源键。
+### 根因确认：`data->mode` 在这个内核里恒为 0（poweroff 从未写 0x4）
+
+- `sys_off_notify()`（`kernel/reboot.c`）里是 **`data.mode = mode`**——notifier 传进来的值，
+  而不是 `handler->mode`（mainline 是后者）。而 `do_kernel_power_off()` 调
+  `atomic_notifier_call_chain(&power_off_handler_list, 0, NULL)`，传的就是 **0**。
+  于是 poweroff 时 `data->mode == 0 != SYS_OFF_MODE_POWER_OFF`，`do_msm_poweroff()`
+  **永远走 warm reset 分支**：写 `0x1` → PS_HOLD 拉低 → PMIC 立即复位 AP
+  （`mdelay(10000)` 根本轮不到，IMEM 也不写）。
+- 这解释了此前全部观测：IMEM 标记存活、`bootstatus=32`(CARDRESET)、
+  poweroff→内核启动只有 14 s（= 引导器耗时，没有 10 s mdelay）。
+- 对照 u-boot 2026-06 的 `pm8916_pon` 系列补丁：`SHUTDOWN 0x4 / WARM_RESET 0x1 /
+  HARD_RESET 0x7`，enable 位在 `CTL2` bit7，序列也是"清 enable → 延时 → 写 type → 置 enable"，
+  与我们一致 → 值没错、序列没错，只是**从来没被调用**。
+- 修复（`297a9938`）：拆成 `do_msm_sys_off(data, bool poweroff)` +
+  `do_msm_restart()` / `do_msm_poweroff()` 两个包装器，RESTART/POWER_OFF 各注册一个，
+  不再看 `data->mode`。
+- 顺带修补丁本身：`813` 的 `msm-poweroff.c` hunk 以**新增行结尾**，GNU patch 2.7.6
+  对这类 hunk 一律 `Hunk #1 FAILED`（`--fuzz=0` 必失败，默认 fuzz 也救不了）。
+  已用 `diff -u` 重新生成整段，现在 `patch -p1 --fuzz=0` 干净通过。
+- 诊断位置也纠正：IMEM `0xff4` 以上**会被 bootloader 覆盖**（实测写 `0x33334444`
+  重启后变成别的值）；真正跨复位保留的是 `0xef0`–`0xfc0`。所以
+  `0xef0`=PS_HOLD_RESET_CTL 回读、`0xef4`=PS_HOLD 值、`0xef8`=`"POFF"` magic。
+  断电才丢 → 下次启动读 `0xef0` 就能知道"到底写了什么、PMIC 有没有真断电"。
+
+### 已验证：真断电成功（2026-12-16 13:36，USB 供电）
+
+`make target/linux/clean` → `make -j8 world` → 刷 `boot.img`（`sha256 66cab8df…`）。
+`poweroff` 走完整用户态路径（busybox → SIGUSR2 → procd 停服务 → `reboot(RB_POWER_OFF)`），
+开机日志：
+
+```
+boot uptime=51.98 rtc=142995 bootstatus=0 imem=0x82100098 ctl=0xC8024850 hold=0xAFD3EFFA magic=0x0D0802C4
+```
+
+- `bootstatus=0`（冷启动），此前一直是 `32` = `WDIOF_CARDRESET` → **这次不是复位**。
+- `imem`/`ctl`/`hold`/`magic` 全是随机值（而不是标记 `0x5A5A1234`、也不是内核写的
+  `0x4`/`0xdead`）→ SRAM 掉电，**PMIC 真的断电了**。
+- 设备约 3 s 后自己回来，是 **USB 的 VBUS 作为唤醒源**（`lbc-chgr online=1`）。
+  电池供电时不会这样，需要拔掉 USB 复测"关机后按电源键开机"。
+
+顺带确认的两件事：
+- `poweroff`（不带 `-f`）**只是给 procd 发信号**，busybox 立刻返回 0，真正的关机在
+  procd 里做，整个过程要 30–50 s（停服务 + sync）才拉低 PS_HOLD —— 长按电源键后
+  LED 闪完设备还会活一会儿是正常的。
+- 之前 `dmesg` 里查不到 `Power down` 会误导：那次根本没进内核；现在断电成功后
+  日志也随 RAM 一起没了，**判据只能用 `bootstatus` + IMEM**，已固化进 `boot-journal`。
+
+### 仍待办
+- 电池供电复测（拔 USB）：关机后应保持断电，按电源键能开机。
 
 ## 2026-12-09 会话（4）：r18 —— 上游挑取（Wi-Fi/build.sh/内核修复/flash.sh）+ mf32lt 开机按键进 recovery
 
