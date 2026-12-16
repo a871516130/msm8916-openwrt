@@ -18,10 +18,17 @@ start() {
 
 	grep -q ' /overlay ' /proc/mounts || return 0
 
-	printf '%s boot     uptime=%s rtc=%s %s\n' \
+	# Marker left by etc/rc.button/power right before it powered off: it only
+	# survives if the PMIC never cut power (the SoC was merely reset).
+	local imem
+	imem="$(devmem 0x8600ff0 32 2>/dev/null)"
+	devmem 0x8600ff0 32 0 2>/dev/null
+
+	printf '%s boot     uptime=%s rtc=%s imem=%s %s\n' \
 		"$(date '+%Y-%m-%d %H:%M:%S')" \
 		"$(cut -d' ' -f1 /proc/uptime)" \
 		"$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)" \
+		"$imem" \
 		"$(for p in /sys/class/power_supply/*; do
 			printf '%s=%s/%s ' "$(basename "$p")" \
 				"$(cat "$p/online" 2>/dev/null)" \
