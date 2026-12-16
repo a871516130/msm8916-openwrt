@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+#
+# boot-journal: append one line per boot to /root/boot-journal.txt.
+#
+# Tells a failed wake-up apart from a boot that hangs.  etc/rc.button/power
+# writes a "poweroff" line right before it calls /sbin/poweroff; after a failed
+# "hold the power key to come back" attempt the journal shows either
+#   * a "boot" line after the "poweroff" line -> the PMIC did wake and the SoC
+#     ran, so the failure is further down the boot chain, or
+#   * nothing new -> the PMIC never woke at all.
+#
+# /root lives on the overlay, so the file survives reboots.
+
+START=99
+
+start() {
+	local j=/root/boot-journal.txt
+
+	grep -q ' /overlay ' /proc/mounts || return 0
+
+	printf '%s boot     uptime=%s\n' \
+		"$(date '+%Y-%m-%d %H:%M:%S')" \
+		"$(cut -d' ' -f1 /proc/uptime)" >> "$j"
+
+	tail -n 40 "$j" > "$j.new" && mv "$j.new" "$j"
+}

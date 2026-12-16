@@ -55,6 +55,17 @@ LED=/sys/class/leds/red:wan
 SEEN="${SEEN%.*}"
 [ -n "$SEEN" ] || SEEN=0
 
+# Reset-key compatibility.
+#
+# GPIO34 (stock key_freset) is declared as KEY_RESTART in the DTB, so procd
+# runs /etc/rc.button/reset for it.  Images built before that DTB change still
+# report it as KEY_POWER and land here instead.  Only the PMIC pwrkey sets
+# PWRKEY_SRC, so anything without it is the reset key and gets the reset
+# semantics: >= 5 s hold = factory reset, short press = nothing.
+if [ "${PWRKEY_SRC:-}" != "pmic" ]; then
+    ACTION=released SEEN="$SEEN" BUTTON=reset exec /etc/rc.button/reset
+fi
+
 now_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
 
 # BOARDS: mifid -- these two display hints apply only to the board with the
@@ -89,6 +100,11 @@ elif [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
     fi
 
     logger -t power-button "Power button held ${SEEN}s: powering off"
+
+    # Leave a trace on the overlay so the next boot can tell "the PMIC never
+    # woke" (no new boot line) from "it woke but the boot chain failed".
+    printf '%s poweroff hold=%ss\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SEEN" \
+        >> /root/boot-journal.txt 2>/dev/null
 
     max=$(cat "$LED/max_brightness" 2>/dev/null)
     [ -n "$max" ] || max=1

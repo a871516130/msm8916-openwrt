@@ -69,7 +69,11 @@ while true; do
                     dur_s=$(( (dur_ms + 500) / 1000 ))
                     [ "$dur_s" -lt 1 ] && dur_s=0
                     log "released after $dur_s s"
-                    ACTION=released SEEN=$dur_s BUTTON=power /etc/rc.button/power
+                    # PWRKEY_SRC lets the handler tell this key apart from the
+                    # GPIO reset key, which some DTB revisions still report as
+                    # KEY_POWER (see etc/rc.button/power).
+                    ACTION=released SEEN=$dur_s BUTTON=power PWRKEY_SRC=pmic \
+                        /etc/rc.button/power
                 fi
                 ;;
             *) break ;;

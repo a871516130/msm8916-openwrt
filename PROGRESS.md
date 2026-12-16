@@ -1,5 +1,43 @@
 # MF32LT 移植进度记录
 
+## 2026-12-16 会话（5）：按键语义纠正 + 关机 bug（poweroff 其实是重启）
+
+### 按键语义（用户纠正）
+- **GPIO34（原厂 `key_freset`）是「复位键」，电源键是 PMIC 的 `pm8941_pwrkey`
+  （PON），两者独立。** 我们此前把 GPIO34 映射成 `KEY_POWER` 是错的。
+- DTS 已改为 `KEY_RESTART` + `label = "Reset"`（`9671dc46`），procd 会走
+  `/etc/rc.button/reset`（长按 5 s 恢复出厂，短按无动作）；开机按住仍是 recovery
+  （lk2nd 直接采样 GPIO34，与 linux,code 无关）。
+- **未刷机前的用户态桥接**（旧 DTB 仍报 `KEY_POWER`）：
+  - `pwrkey-monitor` 调 handler 时带 `PWRKEY_SRC=pmic`；
+  - `/etc/rc.button/power` 见到「没有 `PWRKEY_SRC`」就 `exec /etc/rc.button/reset`
+    → 旧镜像上按复位键不再变成「双击重启 / 长按关机」。
+  - 两份文件已直接下发到设备 overlay（`/sbin/pwrkey-monitor`、
+    `/etc/rc.button/power`），重启 pwrkey-monitor 后实测：复位键 SEEN=0/2 无动作，
+    电源键 SEEN=1 仍进双击窗口。
+
+### 「关机后按电源键开不了机」的根因
+- `msm-poweroff.c` 对 **restart 和 poweroff 都编程 PS_HOLD_RESET_CTL = 0x1
+  （warm reset）**。PS_HOLD 拉低后 PMIC 按这个值动作，0x1 = **复位 AP**，
+  所以 `poweroff` 实际是「重启」，PMIC 从未断电 → 不存在「按电源键唤醒」这一步。
+- lk2nd 的参照（`platform/msm_shared/reboot.c`）：
+  `shutdown_device()` → `PON_PSHOLD_SHUTDOWN (0x4)`；
+  `reboot_device()` → `PON_PSHOLD_HARD_RESET (0x7)`，warm reset 只给 dload/EDL。
+  （`dev/pmic/pm8x41/include/pm8x41.h`：`WARM_RESET 0x1 / SHUTDOWN 0x4 / HARD_RESET 0x7`）
+- 修复（`813-msm8916-reboot-to-edl-support.patch`）：回调改成 `fn(u32 type)`，
+  `do_msm_poweroff()` 按 `data->mode` 选择——`SYS_OFF_MODE_POWER_OFF → 0x4`，
+  其余仍 `0x1`（保持已验证的重启行为不变）。真关机后 KPDPWR / VBUS 才能唤醒。
+
+### 启动/关机日志（区分「PMIC 没醒」与「醒了但启动链挂了」）
+- 新增 `/etc/init.d/boot-journal`（START=99）：每次启动向
+  `/root/boot-journal.txt` 追加 `boot uptime=…`；
+  `/etc/rc.button/power` 在 `exec /sbin/poweroff` 前追加一行 `poweroff hold=…s`。
+- 判断：关机行之后出现新的 boot 行 = PMIC 醒了、SoC 跑了；没有新行 = PMIC 没醒。
+- 已 enable（`S99boot-journal`）并在设备上产生第一条记录。
+
+### 待验证
+- 内核重编（`make -j8`，patch 变更触发 build_dir 重解压）→ 刷机 → 关机后按电源键。
+
 ## 2026-12-09 会话（4）：r18 —— 上游挑取（Wi-Fi/build.sh/内核修复/flash.sh）+ mf32lt 开机按键进 recovery
 
 ### 上游特性挑取（只动我们用到的）

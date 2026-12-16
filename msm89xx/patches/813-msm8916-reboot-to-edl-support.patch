@@ -80,7 +80,7 @@
   *			       state machine for a given peripheral, using the
 --- a/drivers/power/reset/msm-poweroff.c
 +++ b/drivers/power/reset/msm-poweroff.c
-@@ -8,15 +8,91 @@
+@@ -8,15 +8,101 @@
  #include <linux/kernel.h>
  #include <linux/io.h>
  #include <linux/of.h>
@@ -104,21 +104,27 @@
 +#define IMEM_EDL_COOKIES_OFFSET    0xFE0
 +
 +/*
-+ * Function pointer registered by qcom-pon.c at probe time.
-+ * Called during EDL reset to configure PM8916 PON PS_HOLD for warm reset,
-+ * matching lk2nd's pmic_reset_configure(PON_PSHOLD_WARM_RESET).
++ * What the PMIC does when PS_HOLD drops: PON_PS_HOLD_RESET_CTL bits [3:0],
++ * identical to lk2nd's pm8x41.h.
++ */
++#define PON_PSHOLD_WARM_RESET	0x1
++#define PON_PSHOLD_SHUTDOWN	0x4
++
++/*
++ * Function pointer registered by qcom-pon.c at probe time.  Programs
++ * PON_PS_HOLD_RESET_CTL, matching lk2nd's pmic_reset_configure().
 + * Using a function pointer avoids a direct inter-.o extern reference
 + * which is forbidden in the kernel's -shared -Bsymbolic vmlinux link.
 + */
-+static int (*msm_pon_configure_warm_reset_fn)(void);
++static int (*msm_pon_configure_fn)(u32 type);
 +
 +/*
 + * msm_poweroff_register_pon_fn - called by qcom-pon at probe to register
-+ * the PM8916 warm-reset callback used during EDL reboot.
++ * the PS_HOLD callback used before PS_HOLD is released.
 + */
-+void msm_poweroff_register_pon_fn(int (*fn)(void))
++void msm_poweroff_register_pon_fn(int (*fn)(u32 type))
 +{
-+	msm_pon_configure_warm_reset_fn = fn;
++	msm_pon_configure_fn = fn;
 +}
 +EXPORT_SYMBOL_GPL(msm_poweroff_register_pon_fn);
 +
@@ -137,21 +143,25 @@
  static int do_msm_poweroff(struct sys_off_data *data)
  {
 +	/*
-+	 * Program PS_HOLD for warm reset on every restart.
++	 * Program PS_HOLD_RESET_CTL, i.e. what the PMIC does once PS_HOLD drops.
 +	 *
-+	 * PS_HOLD_RESET_CTL is a PMIC (SPMI) register: the value survives an AP
-+	 * warm reset but is lost on a cold boot.  Programming it only for edl and
-+	 * dload left every other mode at the mercy of whatever the register
-+	 * happened to hold, so "reboot recovery" - and the reboot at the end of a
-+	 * sysupgrade - released PS_HOLD in the default power-down state after a cold
-+	 * boot and the stick switched off instead of restarting.  EDL only looked
-+	 * reliable because it programmed the register itself each time.
++	 * The register lives on the PMIC (SPMI): it survives an AP warm reset but
++	 * is lost on a cold boot, so it must be programmed on every transition
++	 * instead of trusting whatever it happens to hold.  That is why a plain
++	 * reboot used to be fixed up here as well - the cold-boot default powers
++	 * the stick off instead of restarting it.
 +	 *
-+	 * Do it here, before the EDL specific steps, so the ordering the lk2nd
-+	 * sequence needs is preserved: warm reset, halt the arbiter, release PS_HOLD.
++	 * POWER_OFF must NOT use warm reset.  Warm reset makes the PMIC reset the
++	 * AP again, so "poweroff" turned into a reboot and the stick never reached
++	 * the state in which the power key can wake it.  lk2nd's shutdown_device()
++	 * programs PON_PSHOLD_SHUTDOWN (0x4) for this path; do the same, so a real
++	 * power-off leaves the PMIC off with KPDPWR/VBUS as the wake sources.
++	 *
++	 * Ordering matters for EDL: configure, halt the arbiter, release PS_HOLD.
 +	 */
-+	if (msm_pon_configure_warm_reset_fn)
-+		msm_pon_configure_warm_reset_fn();
++	if (msm_pon_configure_fn)
++		msm_pon_configure_fn(data->mode == SYS_OFF_MODE_POWER_OFF ?
++				     PON_PSHOLD_SHUTDOWN : PON_PSHOLD_WARM_RESET);
 +
 +	if (data->cmd && (!strcmp(data->cmd, "edl") || !strcmp(data->cmd, "dload"))) {
 +		pr_emerg("MSM8916: EDL warm reset sequence (lk2nd-equivalent)\n");
@@ -162,7 +172,7 @@
 +		 *   2. Set TCSR_BOOT_MISC_DETECT bit[0] = SCM_EDLOAD_MODE=0x01
 +		 *   3. Halt PMIC arbiter (SCM SVC=0x9, CMD=0x1)
 +		 * No restart-reason write, no cache flush, no delay.
-+		 * PS_HOLD warm reset is already programmed above, for all modes.
++		 * PS_HOLD is already configured above (warm reset for EDL).
 +		 */
 +		msm_write_emergency_dload_magic();
 +		qcom_scm_set_edload_mode();
@@ -206,13 +216,13 @@
 +#define __MSM_POWEROFF_H
 +
 +/**
-+ * msm_poweroff_register_pon_fn - Register the PM8916 PON warm-reset callback.
-+ * @fn: Function to call during EDL reboot to configure PON PS_HOLD warm reset.
++ * msm_poweroff_register_pon_fn - Register the PM8916 PON PS_HOLD callback.
++ * @fn: Function that programs PON_PS_HOLD_RESET_CTL before PS_HOLD drops.
 + *
-+ * Called by qcom-pon.c at probe time. msm-poweroff.c invokes it during
-+ * the EDL warm-reset sequence, matching lk2nd's pmic_reset_configure().
++ * Called by qcom-pon.c at probe time. msm-poweroff.c invokes it for every
++ * restart and power-off, matching lk2nd's pmic_reset_configure().
 + */
-+void msm_poweroff_register_pon_fn(int (*fn)(void));
++void msm_poweroff_register_pon_fn(int (*fn)(u32 type));
 +
 +#endif /* __MSM_POWEROFF_H */
 --- a/drivers/power/reset/qcom-pon.c
@@ -226,7 +236,7 @@
  #define PON_SOFT_RB_SPARE		0x8f
  
  #define GEN1_REASON_SHIFT		2
-@@ -27,6 +29,91 @@
+@@ -27,6 +29,90 @@
  	long reason_shift;
  };
  
@@ -236,10 +246,9 @@
 +#define QPNP_PON_PS_HOLD_RST_CTL2	0x5B
 +#define QPNP_PON_RESET_EN		BIT(7)
 +#define QPNP_PON_POWER_OFF_MASK		0x0F
-+#define PON_POWER_OFF_WARM_RESET	0x01
 +#define QPNP_PON_WD_EN			BIT(7)
 +
-+static int pm8916_pon_configure_warm_reset(void)
++static int pm8916_pon_configure_ps_hold(u32 type)
 +{
 +	struct device_node *np;
 +	struct platform_device *pdev;
@@ -275,7 +284,7 @@
 +	 * lk2nd pm8x41_reset_configure() sequence:
 +	 *   PON_PS_HOLD_RESET_CTL2 = 0x0     (disable, addr 0x85B)
 +	 *   udelay(300)
-+	 *   PON_PS_HOLD_RESET_CTL  = 0x01    (warm reset, addr 0x85A)
++	 *   PON_PS_HOLD_RESET_CTL  = type    (0x1 warm reset, 0x4 shutdown)
 +	 *   PON_PS_HOLD_RESET_CTL2 = BIT(7)  (re-enable)
 +	 * For rev0 PMICs, CTL holds both enable and mode bits.
 +	 */
@@ -293,7 +302,7 @@
 +
 +	ret = regmap_update_bits(pon->regmap,
 +			pon->baseaddr + QPNP_PON_PS_HOLD_RST_CTL,
-+			QPNP_PON_POWER_OFF_MASK, PON_POWER_OFF_WARM_RESET);
++			QPNP_PON_POWER_OFF_MASK, type);
 +	if (ret) {
 +		put_device(&pdev->dev);
 +		return ret;
@@ -322,8 +331,8 @@
  
  	platform_set_drvdata(pdev, pon);
  
-+	/* Register warm-reset callback with msm-poweroff for EDL reboot */
-+	msm_poweroff_register_pon_fn(pm8916_pon_configure_warm_reset);
++	/* Register the PS_HOLD callback with msm-poweroff (shutdown / warm reset) */
++	msm_poweroff_register_pon_fn(pm8916_pon_configure_ps_hold);
 +
  	return devm_of_platform_populate(&pdev->dev);
  }

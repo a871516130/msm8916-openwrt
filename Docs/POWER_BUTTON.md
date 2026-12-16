@@ -33,6 +33,27 @@ with a stick that appears dead but is really rebooting), the handler checks
 every `/sys/class/power_supply/*/online` and does a clean reboot when any reads
 `1`.  On battery it powers off for real.
 
+### Power off really powers off
+
+`poweroff` releases PS_HOLD, and the PMIC then does whatever
+`PON_PS_HOLD_RESET_CTL` says: `0x4` shuts it down, `0x1` resets the AP, `0x7`
+is a hard reset.  The kernel used to program `0x1` for *every* transition, so
+`poweroff` restarted the AP instead of turning the stick off - the board never
+reached the state in which the power key could wake it.  `msm-poweroff.c` now
+programs `0x4` for `SYS_OFF_MODE_POWER_OFF`, matching lk2nd's
+`shutdown_device()`; the PMIC power key (`KPDPWR`) and a VBUS insert bring it
+back.  Restarts keep the warm reset, which is what lk2nd uses for fastboot/dload.
+
+### The reset key is a different button
+
+`mf32lt` has two keys: the PMIC power key above, and GPIO34 - the stock
+`key_freset`.  GPIO34 is `KEY_RESTART` in the DTB, so procd runs
+`/etc/rc.button/reset` for it (5 s hold = factory reset, short press = nothing),
+and lk2nd samples it at power-on, so holding it boots recovery.  Images built
+before that DTB change report GPIO34 as `KEY_POWER`, which lands in
+`/etc/rc.button/power`; the handler notices (only the PMIC key sets
+`PWRKEY_SRC`) and hands the press to `/etc/rc.button/reset`.
+
 ---
 
 ## How it works

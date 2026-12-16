@@ -34,6 +34,24 @@
 `/sys/class/power_supply/*/online`，只要有任何一个读到 `1` 就执行干净重启。
 用电池供电时才真正关机。
 
+### 关机要真的断电
+
+`poweroff` 会拉低 PS_HOLD，PMIC 随后按 `PON_PS_HOLD_RESET_CTL` 的值动作：
+`0x4` 断电、`0x1` 复位 AP、`0x7` 硬复位。 内核过去对**所有**场景都写 `0x1`，
+于是 `poweroff` 变成了重启，PMIC 从不断电——板子永远到不了「电源键能唤醒」的状态。
+现在 `msm-poweroff.c` 对 `SYS_OFF_MODE_POWER_OFF` 写 `0x4`，与 lk2nd 的
+`shutdown_device()` 一致；PMIC 电源键（`KPDPWR`）和插入 VBUS 都能把它叫回来。
+重启仍保持 warm reset（lk2nd 在 fastboot/dload 用的就是它）。
+
+### 复位键是另一颗键
+
+`mf32lt` 有两颗键：上面的 PMIC 电源键，和 GPIO34——原厂的 `key_freset`。
+GPIO34 在 DTB 里是 `KEY_RESTART`，procd 会走 `/etc/rc.button/reset`
+（长按 5 s 恢复出厂，短按无动作）；lk2nd 开机时也会采样它，所以按住能进 recovery。
+在此 DTB 改动之前编出的镜像把 GPIO34 报成 `KEY_POWER`，会落到
+`/etc/rc.button/power`；处理程序会识别（只有 PMIC 电源键会带 `PWRKEY_SRC`）
+并转交给 `/etc/rc.button/reset`。
+
 ---
 
 ## 工作原理
