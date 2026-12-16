@@ -17,7 +17,6 @@
 | 按压 | 结果 |
 | :---- | :----- |
 | 短按（≤ 2 秒） | 无——防误触 |
-| 800 ms 内**两次**短按 | 干净的 `sync; reboot` |
 | 按住 ≥ 4 秒，电池供电 | LED 闪烁 6 次，然后 `poweroff` |
 | 按住 ≥ 4 秒，VBUS 供电 | 干净的 `sync; reboot`（见下文） |
 | 按住 ≥ 约 10–15 秒 | PMIC 自行硬复位——软件无法阻止 |
@@ -41,7 +40,6 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ▼
 /etc/rc.button/power            ACTION=released SEEN=<seconds> BUTTON=power
         │
-        ├─ SEEN ≤ 2  → 双击窗口 (800 ms) → reboot
         ├─ SEEN ≥ 4  → VBUS? reboot : 闪烁 + poweroff
         └─ 其他情况 → 无
 ```
@@ -69,9 +67,7 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
 
 | 变量 | 默认值 | 含义 |
 | :------- | :------ | :------ |
-| `SHORT_MAX` | 2 | 仍算作“短按”的最长按压（秒） |
 | `LONG_HOLD` | 4 | 触发关机 / 重启的最短按压（秒） |
-| `DBL_WINDOW` | 800 | 双击窗口（毫秒） |
 
 保持 `LONG_HOLD` 低于约 10 秒：超过后 PMIC 会自行复位板子，
 脚本将永远看不到释放事件。
@@ -95,4 +91,3 @@ cat /sys/class/input/input*/name          # 预期 pm8941_pwrkey
 | 任何按压都无反应 | `pwrkey-monitor` 未运行，或无 `pm8941_pwrkey` 节点（板子无电源键） |
 | 长按关机而不是重启 | 电池供电，而非 VBUS |
 | 长按约 10 秒时板子重启 | PMIC 硬复位，不是脚本 |
-| 双击不重启 | 两次按压相隔超过 800 ms |

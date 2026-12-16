@@ -33,7 +33,7 @@
 * **🔐 默认启用 HTTPS** —— 每个板型都附带 `px5g-mbedtls`，并在首次开机时生成设备自签名证书，因此 LuCI 除 HTTP 外也能通过 `https://192.168.8.1` 访问。**Reboot to EDL** 和 **Reboot to Recovery** 现已位于 System 菜单中。参见 [`Docs/HTTPS.md`](Docs/HTTPS.md)。
 * **🎨 Feelgood 主题** —— 内置的 **Feelgood** 主题是默认 UI，带有固定的水平导航抽屉（不再有页面滚动卡死），登录页的图标也不再遮挡表单。
 * **📡 运营商自动开通** —— 自动的 SIM/运营商 MBN 部署，并由 QMI time daemon在 LTE attach 之前锚定 modem 时钟。
-* **🔋 电池、电源键与 LED** —— `mifib-v12`、`mf800b`、`jz02` 和 `mf32lt` 会上报真实电量、电池温度和充电状态，带有 85 % 充电上限和一个 `luci-app-battery` 页面；在`mifib-v12`/`mf800b`/`jz02` 上，`pwrkey-monitor` 还提供双击重启和长按关机，而 `mf32lt` 则通过其 GPIO 电源键（`rc.button/power`）获得这两种手势。
+* **🔋 电池、电源键与 LED** —— `mifib-v12`、`mf800b`、`jz02` 和 `mf32lt` 会上报真实电量、电池温度和充电状态，带有 85 % 充电上限和一个 `luci-app-battery` 页面；在 `mifib-v12`/`mf800b`/`jz02`/`mf32lt` 上，`pwrkey-monitor` 提供长按关机（短按与双击均无动作）。
 * **🚦 BBR TCP 拥塞控制成为默认** —— 镜像不再使用 CUBIC。BBR 基于模型（它测量 bearer 的带宽和 RTT）而非基于丢包，因此不会把 LTE 无线丢包误判为拥塞，也不会填满基站的缓冲区。结果是：**满速下载时延迟仍接近空闲水平**，而不是爬升到数百毫秒。参见 [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md)。
 
 ---
@@ -119,7 +119,7 @@
 * **Recovery 分区** —— 17 分区布局（`misc` + `recovery`）。`—` 表示该板型保持15 分区布局；参见 [`Docs/RECOVERY/`](Docs/RECOVERY/)。
 * **3 路 SIM 选择** —— JZ02 有三条 SIM 切换线（GPIO 1 / 22 / 23），但在实测的那台机器上只有外部卡槽（3）可访问；`sim-select` init 脚本从 `uci sim.slot`（默认 3）选择卡槽。它不是自动热插拔。
 * **MF32LT SIM/eSIM 选择** —— 一个实体卡托（GPIO 49）加两颗嵌入式 SIM（GPIO 50/51）；`sim-select [sim|esim1|esim2]` 把选择保存到 `uci sim.sim.select`、通过 `sim-select` init 脚本重新应用，并重启 modem 以便 baseband 重新采样 mux（默认 `sim`）。它不是自动热插拔。
-* **电源键** —— mifib-v12、mf800b 和 jz02 有 `pm8941_pwrkey`；`mf32lt` 改用 GPIO key（GPIO 34 → `KEY_POWER`，由 `etc/rc.button/power` 处理：双击重启，按住 4 s 关机）；参见 [`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)。
+* **电源键** —— mifib-v12、mf800b、jz02 和 mf32lt 都有 `pm8941_pwrkey`（按住 4 s 关机，插电时则是干净重启）。`mf32lt` 另有一颗独立的复位键在 GPIO 34（`KEY_RESTART`，长按 5 s 恢复出厂）；参见 [`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)。
 * **SIM 热插拔** —— `sim-hotplug` 服务在**每个**板型上都附带并启用。表格标出`sim_hotplug` 这一行在哪里得到**确认**：HMUF02-V5（端到端验证，约 15 s）和mifib-v12（同一 modem 家族，已启用，尚未长期浸泡测试）。`—` 表示该行在该板型上未测试，而不是服务缺失 —— 参见 [`Docs/SIM_HOT_SWAP.md`](Docs/SIM_HOT_SWAP.md)。
 
 > Wi-Fi/PMIC 散热映射位于**共享的 `msm8916-ufi.dtsi`**（patch 861），本 target 的每个板型都包含它，因此所有板型都能获得。`a2_pin` modem 电源轨保持在**HMUF02-V5、UZ801、UF02、HM-MIFIB-V12、JZ02 和 UFI003** 板型上启用 ——前四者带有同一个 HiMI baseband 家族（`HIMI_U01_MODEM_V1.0`），会暴露`a2_power.c:1189` 的 quiesce 卡死问题，JZ02（`M8936FAAAANUZM`）撞上了同一个 SSR循环（`modem pc-ack timeout during resume`），而 UFI003 的板级 DTS 在 `&bam_dmux`上设置了 `qcom,a2-pin`；`UFI001B`（modem `MPSS.DPM.2.0.2`，V2.0）、`MF800B` 和`MF32LT` 没有设置它，并且 **UF896 不需要它**（在真实硬件上经现场测试 —— 未观察到`a2_power.c:1189` 的 quiesce 卡死）。其余内容适用于每个板型。Failsafe 模式在**除 JZ02 之外的每个板型**上启用，JZ02 的 reset 按键孔在软件上不可见（硬件测试：没有 GPIO、PMIC-GPIO 或电源键事件），因此它没有按钮触发的救援模式；该功能**仅在 HMUF02-V5 上经过实际验证**。
@@ -493,7 +493,7 @@ uci commit bt-spp
 * **CPU OPP 上限** —— 998.4 MHz 的最高工作点被移除，因此 CPU 最高运行在**800 MHz**（与 Android 在这些部件上的上限一致）。
 * **Wi-Fi + PMIC 散热控制（HMUF02-V5）** —— `wcn36xx` 驱动暴露一个对 Wi-Fi发射通路降频的 cooling device，PMIC 的 thermal zone 绑定到 CPU cooling device。触发点来自 CPU cluster 传感器，镜像 Android `thermal-engine` 的 "wlan" 动作。
 * **电池与充电上限（mifib-v12、mf800b、jz02、mf32lt）** —— 启用 PM8916 电量计和充电器（容量、温度、如实的充电状态），充电被限制在 **85 %**（到 80 % 恢复）以保护电池。一个 LuCI 页面、一个电池 LED 监控和 `battery-ctl` 随`luci-app-battery` 提供。参见 **[`Docs/BATTERY.md`](Docs/BATTERY.md)**。
-* **电源键（mifib-v12、mf800b）** —— 长按关机（插电时则是干净重启），双击重启。参见 **[`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)**。
+* **电源键（mifib-v12、mf800b）** —— 长按关机（插电时则是干净重启）；短按与双击均无动作。参见 **[`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)**。
 
 ```bash
 # Inspect the thermal zones and their cooling devices

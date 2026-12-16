@@ -35,6 +35,20 @@
 - 判断：关机行之后出现新的 boot 行 = PMIC 醒了、SoC 跑了；没有新行 = PMIC 没醒。
 - 已 enable（`S99boot-journal`）并在设备上产生第一条记录。
 
+### 双击重启已移除 + 「长按 5 秒」改用 procd 定时器
+- 用户要求：**不要双击重启**。`/etc/rc.button/power` 删掉 `SHORT_MAX`/`DBL_WINDOW`/`STATE`
+  与双击分支，短按（包括连按两下）一律无动作；长按 ≥4 s 的行为不变。
+- 顺带修掉「长按 5 秒永远触发不了」：`gpio-button-hotplug` 上报的 `SEEN` 是
+  `(jiffies 差)/HZ` 的**整数截断**，人手"5 秒"常测成 4 → `SEEN >= 5` 永远不成立。
+  改为走 procd 的定时器：`pressed` 返回 5 → 5 秒到点时 procd 发 `ACTION=timeout`
+  （此时键还按着）→ 立即恢复出厂；`released` 只作兜底，并用 `/tmp/.reset-fired`
+  去重，避免定时器与松手各触发一次。旧 DTB 路径（GPIO34 报成 `KEY_POWER`）在
+  `power` 里同样把 `pressed` 转发出去（`exit 5`）来启动这个定时器。
+- 设备实测（`factoryreset`/`reboot` 用桩替换）：`pressed` → exit 5；`timeout` → 恢复出厂；
+  其后 `released SEEN=5` 被去重；短按 `SEEN=2` 无动作；电源键 `SEEN=1` 无动作。
+- 文档同步：`POWER_BUTTON.md`、`POWER_BUTTON.zh-CN.md`、`POWER_BUTTON.md.zh-CN.md`、
+  `README(.zh-CN).md`、`Docs/Boards/JZ02(.zh-CN).md` 去掉双击描述。
+
 ### 待验证
 - 内核重编（`make -j8`，patch 变更触发 build_dir 重解压）→ 刷机 → 关机后按电源键。
 

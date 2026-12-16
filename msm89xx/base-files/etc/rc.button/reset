@@ -7,11 +7,16 @@
 # of boot it is also the failsafe trigger, handled separately by the preinit
 # hotplug daemon via /etc/rc.button/failsafe.
 #
-# Once the system is up, this handler runs.  button-hotplug reports SEEN as the
-# number of whole seconds the button was held, so on "released" it is the hold
-# duration.  We deliberately do NOT reboot on a short press (the stock handler
-# does, which makes the button dangerous on a device you reach only over the
-# network); only a >= 5 s hold performs a factory reset.
+# Once the system is up, this handler runs.  We deliberately do NOT reboot on a
+# short press (the stock handler does, which makes the button dangerous on a
+# device you reach only over the network); only a >= 5 s hold performs a factory
+# reset.
+#
+# The trigger is procd's timer, not the release: "pressed" returns HOLD_SECONDS,
+# procd then calls back with ACTION=timeout once that many seconds have passed,
+# and the reset happens while the key is still held.  Waiting for "released"
+# would compare against SEEN, which button-hotplug truncates to whole seconds -
+# a human "5 second" press routinely measures 4 and would never fire.
 #
 
 HOLD_SECONDS=5
@@ -19,26 +24,37 @@ HOLD_SECONDS=5
 . /lib/functions.sh
 
 OVERLAY="$( grep ' /overlay ' /proc/mounts )"
+DONE=/tmp/.reset-fired
+
+# Fire once per press (the timer and the release fallback must not both run).
+do_reset() {
+	[ -n "$OVERLAY" ] || return 0
+	[ -f "$DONE" ] && return 0
+	: > "$DONE"
+
+	echo "FACTORY RESET" > /dev/console
+	logger -t reset-button "Reset button held ${SEEN}s: factory reset + reboot"
+	factoryreset -y && reboot &
+}
 
 case "$ACTION" in
 pressed)
 	# Arm the long-press timer only when we could actually act on it, so a
 	# short press on a system without an overlay is a complete no-op.
+	rm -f "$DONE"
 	[ -n "$OVERLAY" ] && return 5
 	return 0
 ;;
 timeout)
-	# 5 s elapsed with the button still held.  The action happens on release
-	# (below), where SEEN carries the real hold time; nothing to do here.
+	# HOLD_SECONDS elapsed with the button still held.
+	do_reset
 	return 0
 ;;
 released)
-	if [ "$SEEN" -ge "$HOLD_SECONDS" ] 2>/dev/null && [ -n "$OVERLAY" ]; then
-		echo "FACTORY RESET" > /dev/console
-		logger -t reset-button "Reset button held ${SEEN}s: factory reset + reboot"
-		factoryreset -y && reboot &
-	fi
-	# Short press (< 5 s): do nothing.
+	# Fallback for paths that never armed the timer (e.g. a legacy DTB that
+	# reports this key as KEY_POWER, so procd dispatched /etc/rc.button/power).
+	[ "$SEEN" -ge "$HOLD_SECONDS" ] 2>/dev/null && do_reset
+	rm -f "$DONE"
 	return 0
 ;;
 esac

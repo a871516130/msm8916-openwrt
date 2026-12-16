@@ -18,8 +18,7 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| short press (≤ 2 s) | nothing — anti-accidental |
-| **two** short presses within 800 ms | clean `sync; reboot` |
+| short press (≤ 2 s) | nothing — anti-accidental, and a double tap does nothing either |
 | hold ≥ 4 s, on battery | LED blinks 6×, then `poweroff` |
 | hold ≥ 4 s, on VBUS | clean `sync; reboot` (see below) |
 | hold ≥ ~10–15 s | the PMIC hard-resets on its own — software cannot prevent it |
@@ -48,7 +47,9 @@ back.  Restarts keep the warm reset, which is what lk2nd uses for fastboot/dload
 
 `mf32lt` has two keys: the PMIC power key above, and GPIO34 - the stock
 `key_freset`.  GPIO34 is `KEY_RESTART` in the DTB, so procd runs
-`/etc/rc.button/reset` for it (5 s hold = factory reset, short press = nothing),
+`/etc/rc.button/reset` for it (5 s hold = factory reset, short press = nothing;
+the reset fires from procd's 5 s timer while the key is still held, so it does
+not depend on when you let go),
 and lk2nd samples it at power-on, so holding it boots recovery.  Images built
 before that DTB change report GPIO34 as `KEY_POWER`, which lands in
 `/etc/rc.button/power`; the handler notices (only the PMIC key sets
@@ -65,7 +66,6 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ▼
 /etc/rc.button/power            ACTION=released SEEN=<seconds> BUTTON=power
         │
-        ├─ SEEN ≤ 2  → double-press window (800 ms) → reboot
         ├─ SEEN ≥ 4  → VBUS? reboot : blink + poweroff
         └─ otherwise → nothing
 ```
@@ -94,9 +94,7 @@ Thresholds are constants at the top of
 
 | Variable | Default | Meaning |
 | :------- | :------ | :------ |
-| `SHORT_MAX` | 2 | longest press still counted as "short" (seconds) |
 | `LONG_HOLD` | 4 | shortest press that powers off / reboots (seconds) |
-| `DBL_WINDOW` | 800 | double-press window (milliseconds) |
 
 Keep `LONG_HOLD` below ~10 s: past that the PMIC resets the board itself and
 the script never sees the release.
@@ -120,4 +118,3 @@ cat /sys/class/input/input*/name          # expect pm8941_pwrkey
 | nothing happens on any press | `pwrkey-monitor` not running, or no `pm8941_pwrkey` node (board has no power key) |
 | long press powers off instead of rebooting | running on battery, not VBUS |
 | board reboots ~10 s into a long press | PMIC hard reset, not the script |
-| double press does not reboot | the two presses were more than 800 ms apart |

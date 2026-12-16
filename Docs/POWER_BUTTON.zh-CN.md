@@ -20,8 +20,7 @@
 
 | 按法 | 结果 |
 | :---- | :----- |
-| 短按（≤ 2 s） | 无操作——防误触 |
-| **800 ms 内两次**短按 | 干净的 `sync; reboot` |
+| 短按（≤ 2 s） | 无操作——防误触；双击同样无动作 |
 | 长按 ≥ 4 s，用电池供电 | LED 闪 6 下，然后 `poweroff` |
 | 长按 ≥ 4 s，用 VBUS 供电 | 干净的 `sync; reboot`（见下文） |
 | 长按 ≥ 约 10–15 s | PMIC 自行硬复位——软件无法阻止 |
@@ -47,7 +46,8 @@
 
 `mf32lt` 有两颗键：上面的 PMIC 电源键，和 GPIO34——原厂的 `key_freset`。
 GPIO34 在 DTB 里是 `KEY_RESTART`，procd 会走 `/etc/rc.button/reset`
-（长按 5 s 恢复出厂，短按无动作）；lk2nd 开机时也会采样它，所以按住能进 recovery。
+（长按 5 s 恢复出厂，短按无动作；恢复出厂由 procd 的 5 秒定时器在**仍按住**时
+触发，与松手时刻无关）；lk2nd 开机时也会采样它，所以按住能进 recovery。
 在此 DTB 改动之前编出的镜像把 GPIO34 报成 `KEY_POWER`，会落到
 `/etc/rc.button/power`；处理程序会识别（只有 PMIC 电源键会带 `PWRKEY_SRC`）
 并转交给 `/etc/rc.button/reset`。
@@ -63,7 +63,6 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ▼
 /etc/rc.button/power            ACTION=released SEEN=<seconds> BUTTON=power
         │
-        ├─ SEEN ≤ 2  → double-press window (800 ms) → reboot
         ├─ SEEN ≥ 4  → VBUS? reboot : blink + poweroff
         └─ otherwise → nothing
 ```
@@ -92,9 +91,7 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
 
 | 变量 | 默认值 | 含义 |
 | :------- | :------ | :------ |
-| `SHORT_MAX` | 2 | 仍算作“短按”的最长时长（秒） |
 | `LONG_HOLD` | 4 | 触发关机 / 重启的最短长按时长（秒） |
-| `DBL_WINDOW` | 800 | 双击窗口（毫秒） |
 
 把 `LONG_HOLD` 保持在约 10 s 以下：超过那个长度，PMIC 会自行复位板子，
 脚本永远看不到松键。
@@ -118,4 +115,3 @@ cat /sys/class/input/input*/name          # expect pm8941_pwrkey
 | 任何按法都无反应 | `pwrkey-monitor` 未运行，或没有 `pm8941_pwrkey` 节点（板子没有电源键） |
 | 长按关机而不是重启 | 正在用电池供电，而不是 VBUS |
 | 长按约 10 s 时板子重启 | PMIC 硬复位，不是脚本所为 |
-| 双击没有重启 | 两次按键间隔超过 800 ms |
