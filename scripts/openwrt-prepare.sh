@@ -402,6 +402,42 @@ apply_compatibility_fixes() {
 
     fi
 
+    ###########################################################################
+    # fullconenat-nft (turboacc feed) does not build against this kernel:
+    # nft_fullcone_validate() still carries the pre-6.13 signature (an extra
+    # `const struct nft_data **data`) and GCC 14 turns the resulting
+    # -Wincompatible-pointer-types into a hard error.  The argument is unused,
+    # so drop it with a package patch (Build/Patch runs after the git clone).
+    #
+    # Written here instead of shipped as a file: package/turboacc is
+    # feed-installed and re-created by `feeds install` on every prepare, so a
+    # patch committed into that directory would not survive.
+    ###########################################################################
+    local fc_dir fc_patch
+
+    fc_dir="$OPENWRT_DIR/package/turboacc/custom/fullconenat-nft"
+    fc_patch="$fc_dir/patches/001-nft-validate-kernel-6.12.patch"
+
+    if [ -d "$fc_dir" ] && [ ! -f "$fc_patch" ]; then
+
+        mkdir -p "$fc_dir/patches"
+
+        cat > "$fc_patch" <<'FULLCONE_PATCH'
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -121,7 +121,7 @@
+ }
+ #endif
+ 
+-static int nft_fullcone_validate(const struct nft_ctx *ctx, const struct nft_expr *expr, const struct nft_data **data)
++static int nft_fullcone_validate(const struct nft_ctx *ctx, const struct nft_expr *expr)
+ {
+ 	int err;
+ 
+FULLCONE_PATCH
+
+    fi
+
     fix_luci_branch_metadata
 }
 
