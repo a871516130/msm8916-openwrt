@@ -275,7 +275,7 @@
 + * Called by qcom-pon.c at probe time. msm-poweroff.c invokes it for every
 + * restart and power-off, matching lk2nd's pmic_reset_configure().
 + */
-+void msm_poweroff_register_pon_fn(int (*fn)(u32 type));
++void msm_poweroff_register_pon_fn(int (*fn)(u32 type, u32 *ctl_readback));
 +
 +#endif /* __MSM_POWEROFF_H */
 --- a/drivers/power/reset/qcom-pon.c
