@@ -71,6 +71,20 @@
     `boot-journal` 与 `msm89xx/base-files/` 逐字节一致
   - `lib/modules/6.12.112/nft_fullcone.ko` 在镜像里，manifest 含 `kmod-nft-fullcone`
 
+### 判断"设备上到底是哪版内核"的正确方法
+- **`uname -a` 的日期没用**：内核版本串来自 `SOURCE_DATE_EPOCH`（可复现构建），
+  旧镜像和新镜像都打印 `Sat Oct 17 21:45:38 2026`。
+- 可靠判据（按可靠性排序）：
+  1. `tr -d '\0' < /proc/device-tree/gpio-keys/button-restart/label`
+     → `Reset` = 新 DTB，`Power` = 旧 DTB
+  2. `head -c 7075840 /dev/mmcblk0p13 | sha256sum`
+     → 新 boot 镜像的 kernel 成员哈希 `05b95cca…d1aba1`（7075840 B）
+  3. rootfs 侧：`/lib/modules/6.12.112/nft_fullcone.ko` 存在 = 新 rootfs
+- `sysupgrade` 确实会写 boot：`/lib/upgrade/platform.sh` 的 `platform_do_upgrade()`
+  把 tar 里的 `sysupgrade-<board>/kernel`（就是 boot.img 去掉 metadata 签名，
+  7075840 B，`ANDROID!` 头）`dd` 到 `find_mmc_part boot`（`/dev/mmcblk0p13`），
+  再写 `root` 到 `/dev/mmcblk0p14`。
+
 ### 待验证
 - 内核重编（`make -j8`，patch 变更触发 build_dir 重解压）→ 刷机 → 关机后按电源键。
 
