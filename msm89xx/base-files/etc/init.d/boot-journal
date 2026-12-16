@@ -19,16 +19,34 @@ start() {
 	grep -q ' /overlay ' /proc/mounts || return 0
 
 	# Marker left by etc/rc.button/power right before it powered off: it only
-	# survives if the PMIC never cut power (the SoC was merely reset).
-	local imem
-	imem="$(devmem 0x8600ff0 32 2>/dev/null)"
-	devmem 0x8600ff0 32 0 2>/dev/null
+	# survives if the PMIC never cut power (the SoC was merely reset).  IMEM
+	# keeps its contents across a reset but reads back garbage after a real
+	# power cycle, so this single word tells the two apart.
+	#
+	# msm-poweroff.c also leaves, right before dropping PS_HOLD:
+	#   0xef0  PS_HOLD_RESET_CTL read-back  (0x4 = shutdown, 0x1 = warm reset)
+	#   0xef4  PS_HOLD value
+	#   0xef8  "POFF" magic (0x504f4646 = the power-off handler did run)
+	# Those are only readable here if the board was reset rather than powered
+	# off, which is exactly the failure we are looking for.
+	local imem ctl hold magic
+	imem="$(devmem 0x8600f00 32 2>/dev/null)"
+	ctl="$(devmem 0x8600ef0 32 2>/dev/null)"
+	hold="$(devmem 0x8600ef4 32 2>/dev/null)"
+	magic="$(devmem 0x8600ef8 32 2>/dev/null)"
+	devmem 0x8600f00 32 0 2>/dev/null
+	devmem 0x8600ef0 32 0 2>/dev/null
+	devmem 0x8600ef4 32 0 2>/dev/null
+	devmem 0x8600ef8 32 0 2>/dev/null
 
-	printf '%s boot     uptime=%s rtc=%s imem=%s %s\n' \
+	# bootstatus: 0 = cold boot (the PMIC really powered off and came back),
+	# 32 = WDIOF_CARDRESET (the SoC was reset, i.e. power-off did not stick).
+	printf '%s boot     uptime=%s rtc=%s bootstatus=%s imem=%s ctl=%s hold=%s magic=%s %s\n' \
 		"$(date '+%Y-%m-%d %H:%M:%S')" \
 		"$(cut -d' ' -f1 /proc/uptime)" \
 		"$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)" \
-		"$imem" \
+		"$(cat /sys/class/watchdog/watchdog0/bootstatus 2>/dev/null)" \
+		"$imem" "$ctl" "$hold" "$magic" \
 		"$(for p in /sys/class/power_supply/*; do
 			printf '%s=%s/%s ' "$(basename "$p")" \
 				"$(cat "$p/online" 2>/dev/null)" \

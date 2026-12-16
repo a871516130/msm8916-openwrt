@@ -126,9 +126,11 @@ if [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
 
     # IMEM survives a SoC reset (warm/hard/watchdog) but not a real PMIC power
     # cycle, so the next boot can tell the two apart: marker still there means
-    # the rails never dropped and the board was reset, marker gone means the
-    # PMIC really powered off.  0xff0 is past the EDL cookies at 0xfe0.
-    devmem 0x8600ff0 32 0x5a5a1234 2>/dev/null
+    # the rails never dropped and the board was reset, marker reads back garbage
+    # means the PMIC really powered off.  0xf00 is free (msm-poweroff.c keeps its
+    # own diagnostics at 0xef0/0xef4/0xef8 and bootloaders clobber 0xff4+).
+    devmem 0x8600f00 32 0x5a5a1234 2>/dev/null
+    logger -t power-button "poweroff_type=$(cat /sys/devices/platform/soc@0/4ab000.restart/poweroff_type 2>/dev/null)"
 
     max=$(cat "$LED/max_brightness" 2>/dev/null)
     [ -n "$max" ] || max=1
