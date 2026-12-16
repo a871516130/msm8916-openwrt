@@ -34,11 +34,35 @@ LONG_HOLD=4
 # pm8916_lbc exposes the USB input as pm8916_usbin/online; any supply that
 # reports online=1 counts, and "no such file" simply means "on battery".
 vbus_online() {
+    local p
+
     for p in /sys/class/power_supply/*; do
         [ -r "$p/online" ] || continue
         [ "$(cat "$p/online" 2>/dev/null)" = "1" ] && return 0
     done
+
+    # Fallback for supplies whose "online" attribute is missing or lags: a
+    # battery that reports Charging/Full only does so with external power.
+    for p in /sys/class/power_supply/*; do
+        case "$(cat "$p/status" 2>/dev/null)" in
+        Charging|Full) return 0 ;;
+        esac
+    done
+
     return 1
+}
+
+# Snapshot of the power supplies, written next to every journal line so a
+# "it came back by itself" report can be answered from the log instead of
+# guessing: usb=1 in a poweroff line means the VBUS check said "not on USB"
+# while the PMIC still had VBUS - i.e. the check, not the PMIC, is wrong.
+power_snapshot() {
+    local p
+    for p in /sys/class/power_supply/*; do
+        printf '%s=%s/%s ' "$(basename "$p")" \
+            "$(cat "$p/online" 2>/dev/null)" \
+            "$(cat "$p/status" 2>/dev/null)"
+    done
 }
 
 LED=/sys/class/leds/red:wan
@@ -91,8 +115,8 @@ if [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
 
     # Leave a trace on the overlay so the next boot can tell "the PMIC never
     # woke" (no new boot line) from "it woke but the boot chain failed".
-    printf '%s poweroff hold=%ss\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SEEN" \
-        >> /root/boot-journal.txt 2>/dev/null
+    printf '%s poweroff hold=%ss %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SEEN" \
+        "$(power_snapshot)" >> /root/boot-journal.txt 2>/dev/null
 
     max=$(cat "$LED/max_brightness" 2>/dev/null)
     [ -n "$max" ] || max=1
