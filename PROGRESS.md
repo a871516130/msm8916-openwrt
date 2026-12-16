@@ -49,6 +49,28 @@
 - 文档同步：`POWER_BUTTON.md`、`POWER_BUTTON.zh-CN.md`、`POWER_BUTTON.md.zh-CN.md`、
   `README(.zh-CN).md`、`Docs/Boards/JZ02(.zh-CN).md` 去掉双击描述。
 
+### 镜像重建（关机修复 + 复位键 DTS + fullcone）
+- 构建方式：宿主机直接 `make -j8 world`（docker 需要 sudo 密码，当前不可用）。
+- **卡点 1 · fullcone**：`kmod-nft-fullcone`（turboacc 的 out-of-tree 模块，2023 年）
+  的 `nft_fullcone_validate()` 还带着 pre-6.13 的第三个参数
+  `const struct nft_data **data`，而 6.12 的 `nft_expr_ops.validate` 只要两个参数；
+  GCC 14 把 `-Wincompatible-pointer-types` 当错误。函数体没用到该参数，删掉即可。
+  因 `package/turboacc` 是 `feeds install` 出来的目录（每次 prepare 重建），补丁由
+  `scripts/openwrt-prepare.sh` 的 `apply_compatibility_fixes()` 生成
+  `patches/001-nft-validate-kernel-6.12.patch`（跑在 `update_feeds` 之后）。
+- **卡点 2 · testdisk**：`openwrt/package/disk_restore/`（12-10 建、仓库里没有、
+  12-09 出货镜像里也没有）的 testdisk 7.2 缺 `#include <libgen.h>`，
+  `basename()` 隐式声明在 GCC 14 下是错误。该目录连同 ddrescue 挪到
+  `openwrt/disk_restore.parked/`（未删），`.config` 里关掉这两个包。
+- **注意**：`make world` 会遍历**所有**包目录（含 `.config` 未选中的），
+  所以构建树里任何编不过的本地包都会卡住整个镜像。
+- 结果：`EXIT=0`，镜像 09:07 重出。逐项验证：
+  - `boot.img` 内追加的 DTB：`label = "Reset"`、`linux,code = <0x198>`
+  - `boot.img` 内核里含 `cmp w2,#1 / mov w0,#4 / csinc`（POWER_OFF→0x4，其余→0x1）
+  - rootfs 的 `rc.button/power`、`rc.button/reset`、`pwrkey-monitor`、
+    `boot-journal` 与 `msm89xx/base-files/` 逐字节一致
+  - `lib/modules/6.12.112/nft_fullcone.ko` 在镜像里，manifest 含 `kmod-nft-fullcone`
+
 ### 待验证
 - 内核重编（`make -j8`，patch 变更触发 build_dir 重解压）→ 刷机 → 关机后按电源键。
 
