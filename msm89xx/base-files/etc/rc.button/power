@@ -115,7 +115,13 @@ if [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
 
     # Leave a trace on the overlay so the next boot can tell "the PMIC never
     # woke" (no new boot line) from "it woke but the boot chain failed".
-    printf '%s poweroff hold=%ss %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SEEN" \
+    # rtc= is the PMIC's own seconds counter: it keeps running across a real
+    # power-off (the RTC sits in the always-on domain, the battery is present),
+    # so the next boot's rtc minus this one is the true off time.  ~50 s means
+    # the PMIC reset the AP instead of cutting power; minutes mean it really
+    # powered down and something woke it.
+    printf '%s poweroff hold=%ss rtc=%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SEEN" \
+        "$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)" \
         "$(power_snapshot)" >> /root/boot-journal.txt 2>/dev/null
 
     max=$(cat "$LED/max_brightness" 2>/dev/null)

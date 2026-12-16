@@ -18,9 +18,10 @@ start() {
 
 	grep -q ' /overlay ' /proc/mounts || return 0
 
-	printf '%s boot     uptime=%s %s\n' \
+	printf '%s boot     uptime=%s rtc=%s %s\n' \
 		"$(date '+%Y-%m-%d %H:%M:%S')" \
 		"$(cut -d' ' -f1 /proc/uptime)" \
+		"$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)" \
 		"$(for p in /sys/class/power_supply/*; do
 			printf '%s=%s/%s ' "$(basename "$p")" \
 				"$(cat "$p/online" 2>/dev/null)" \

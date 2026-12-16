@@ -85,6 +85,20 @@
   7075840 B，`ANDROID!` 头）`dd` 到 `find_mmc_part boot`（`/dev/mmcblk0p13`），
   再写 `root` 到 `/dev/mmcblk0p14`。
 
+### 真关机没生效（新内核实测）：日志加 RTC 计时
+- 实测（电池，`lbc-chgr=0`、`Discharging`）：LED 闪 6 次 → 约 40-50 s 后自己回来了。
+  处理程序确实走了 poweroff 分支（日志有 `poweroff hold=4s`），但 PMIC 没保持断电。
+- `uname`/墙钟都不可用（`SOURCE_DATE_EPOCH` 固定 + `sysfixtime` 每次开机把时间
+  重置成固件文件时间）。**改用 PMIC RTC**：`/sys/class/rtc/rtc0/since_epoch`
+  在常电域里连续走（实测 5 s 差 5 s），跨关机也能继续计数，只是不能写（`RTC_SET_TIME: ENODEV`）。
+- 日志现在每条都带 `rtc=<秒>`，于是关机前后两个 rtc 之差就是**真实关机时长**：
+  - 差 ≈ 50 s（= 启动耗时）→ PMIC 复位了 AP（PS_HOLD 动作没生效）
+  - 差 ≫ 50 s → 真的断电了，是之后被某个唤醒源叫醒
+  - boot 行 rtc 归零/大幅回退 → RTC 也断电了
+- 已核实 PON 侧不是"回调没注册"：`pm8916-pon` 内建并已绑定
+  （`/sys/bus/platform/drivers/pm8916-pon/200f000.spmi:pmic@0:pon@800`），
+  `pon@800` 的 `reg=0x800`、`compatible=qcom,pm8916-pon` 都正常。
+
 ### 待验证
 - 内核重编（`make -j8`，patch 变更触发 build_dir 重解压）→ 刷机 → 关机后按电源键。
 
