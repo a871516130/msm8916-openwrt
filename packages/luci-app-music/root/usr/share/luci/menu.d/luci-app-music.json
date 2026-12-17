@@ -1,0 +1,14 @@
+{
+	"admin/services/music": {
+		"title": "Music",
+		"action": {
+			"type": "view",
+			"path": "music/music"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-music"
+			]
+		}
+	}
+}

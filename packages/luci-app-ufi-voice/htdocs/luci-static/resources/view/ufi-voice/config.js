@@ -24,6 +24,31 @@ function field(label, value) {
 	]);
 }
 
+/* Render the modem signal strength (0-100) as a phone-style signal icon:
+ * four ascending bars, bottom-aligned, with the numeric percentage after it.
+ * The number of lit bars follows the strength and the colour shifts from red
+ * (weak) through amber to green (strong), matching how phones colour the
+ * status-bar icon. */
+function signalBar(pct) {
+	pct = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+	var filled = pct >= 80 ? 4 : pct >= 60 ? 3 : pct >= 40 ? 2 : pct >= 20 ? 1 : 0;
+	var color = pct >= 80 ? '#2e7d32' : pct >= 40 ? '#f9a825' : '#c62828';
+	var bars = [];
+	for (var i = 0; i < 4; i++) {
+		var on = i < filled;
+		bars.push(E('span', {
+			'style': 'display:inline-block;width:4px;height:' + (5 + i * 3) + 'px;' +
+				'margin-right:1px;vertical-align:bottom;border-radius:1px 1px 0 0;' +
+				'background:' + (on ? color : '#ffffff') + ';' +
+				'box-shadow:' + (on ? 'none' : 'inset 0 0 0 1px #bbbbbb') + ';'
+		}));
+	}
+	return E('span', { 'style': 'white-space:nowrap;display:inline-flex;align-items:flex-end' }, [
+		E('span', { 'style': 'display:inline-flex;align-items:flex-end' }, bars),
+		' ' + pct + '%'
+	]);
+}
+
 /* ---- live call status ---------------------------------------------------
  * The status script reports each ModemManager voice call (state, direction,
  * number) and the epoch when the active call started. This renders that as a
@@ -223,7 +248,7 @@ return view.extend({
 				if (st.modem_operator)
 					modem = E('span', {}, [
 						modem, ' \u2014 ', st.modem_operator,
-						st.modem_signal ? ' (' + st.modem_signal + '%)' : '',
+						st.modem_signal ? ' ' + signalBar(st.modem_signal) : '',
 						st.modem_tech ? ' \u00b7 ' + st.modem_tech : ''
 					]);
 

@@ -149,7 +149,9 @@ when a modem bearer is up and the box just sits there. From inside recovery the
 equivalent is `reboot-mode-raw recovery`.
 
 On a gated board the power button also works: hold it ~20 s for a PMIC hard
-reset, which lands in recovery (see *Entering recovery* below).
+reset, which lands in recovery (see *Entering recovery* below). On **mf32lt**
+the power button is not a recovery path - hold the **GPIO34 reset button**
+instead, or just use `reboot-recovery -f`.
 
 ### 5. Check it came up — over USB first
 
@@ -331,8 +333,10 @@ local step and not a CI one.
 installs the rescue image and wipes the overlay. It deliberately leaves
 `boot`, `rootfs`, the bootloader and the radio partitions untouched.
 
-That is enough for `reboot recovery` (aboot's stock BCB handling), but **not
-enough for the 3-strike failover**, which also needs:
+That is enough for `reboot recovery` (the PON reboot reason that
+`reboot-recovery` sets; note this build reads no BCB, because
+`ABOOT_STANDALONE=1` compiles `emmc_recovery_init()` out of aboot), but
+**not enough for the 3-strike failover**, which also needs:
 
 1. **`aboot.mbn` built with the failover code** (`BOOT_FAILOVER_COUNT`, see
    `msm89xx/image/lk2nd-patches/001-…`). A board flashed before that patch has
@@ -515,6 +519,12 @@ PMIC into a KPDPWR hard reset. The board then comes up in the recovery image -
 verified on mifib-v12: 20 s hold from the running system, then recovery at
 `192.168.10.1` with USB **and** WiFi working and `reboot-edl` available.
 
+**This is board-specific and does not carry over to mf32lt.** On mf32lt the
+power button is not the recovery key at all - its only button is the GPIO34
+reset button (see *mf32lt: the recovery key is the GPIO34 reset button*), and
+the ~20 s KPDPWR hold was never verified on mf32lt hardware. Use
+`reboot-recovery -f` there instead (see *The three software triggers*).
+
 The entry therefore comes from the bootloader's hard-reboot-reason handling
 (the PON reason of a power-key reset), not from the recovery-key patch: the
 shipped aboot contains the failover code but **no** `recovery key pressed`
@@ -527,6 +537,30 @@ Note the side effect on a tethered board: the same hard reset fires on a long
 hold while USB is plugged in, and VBUS re-powers the SoC, so a "power off"
 hold reads as a reboot into recovery rather than an off state.
 
+### mf32lt: the recovery key is the GPIO34 reset button, not the power button
+
+The **power button** (the PMIC `pm8941_pwrkey`, see `dmesg`) is **not** the
+recovery key on mf32lt: it only posts `KEY_POWER` and aboot boots normally.
+The recovery key is the board's **reset button** (the stock `key_freset`,
+confirmed from the factory `boot.img` DTB: GPIO34 is not bound to any
+`gpio_keys` entry there), on **TLMM GPIO34** - a separate button from the
+power button. It is active-low to a pull-up, so it idles high and only
+reads low while held (verified from Linux on mf32lt:
+`gpio34 : in high func0 2mA pull up`).
+
+So to enter recovery by key on mf32lt, **hold the reset button at power-on**,
+not the power button. This needs an aboot built with `RECOVERY_KEY_GPIO=34`
+(`generate_firmware.sh` sets it for `*mf32lt*`); verify with
+
+```sh
+strings /dev/mmcblk0p12 | grep 'recovery key'   # must print "recovery key pressed"
+```
+
+An aboot **without** that string (the failover-only build, or one that was
+never actually flashed) ignores the button entirely. The delivered
+`aboot.mbn` (272220 B) does contain it; if the device does not, the flash did
+not take - see *Flashing aboot* below.
+
 ### The three software triggers
 
 All three are handled by lk2nd (the aboot replacement built by
@@ -534,16 +568,22 @@ All three are handled by lk2nd (the aboot replacement built by
 
 1. **Hold the reset button at power-on** (only if aboot was built with the
    key - check with `strings /dev/disk/by-partlabel/aboot | grep 'recovery key'`).
-   Both gated boards wire the reset button to TLMM GPIO 102 (active low,
-   unused on every other board in this project). lk2nd reports it as
-   VOLUMEUP, which its stock key handling maps to "boot the recovery
-   partition". Enabled by `RECOVERY_KEY_GPIO=102` /
+   The gated boards wire the reset button to TLMM GPIO102 (active low,
+   unused on every other board in this project); **mf32lt uses GPIO34**
+   (its only button). lk2nd reports it as VOLUMEUP, which its stock key
+   handling maps to "boot the recovery partition". Enabled by
+   `RECOVERY_KEY_GPIO=102` / `RECOVERY_KEY_GPIO=34` with
    `RECOVERY_KEY_ACTIVE_LOW=1`. Not present in the aboot shipped on the
    mifib-v12 test unit.
 2. **`reboot-recovery` from a running system.** Same infrastructure as
    `reboot-edl`: it sets the PON reboot reason to recovery, which lk2nd's
-   `check_reboot_mode()` honours on the next boot. Works whenever OpenWrt is
-   alive enough to run a command (SSH, serial, failsafe shell).
+   `check_hard_reboot_mode()` (`USE_PON_REBOOT_REG`, reading
+   `PON_SOFT_RB_SPARE` bits 2-7) honours on the next boot. Works whenever
+   OpenWrt is alive enough to run a command (SSH, serial, failsafe shell).
+   The wrapper's `write_recovery_bcb()` (misc offset 0 `boot-recovery`) is
+   **inert** on this build: `ABOOT_STANDALONE=1` short-circuits
+   `emmc_recovery_init()` in `aboot.c`, so the BCB is never read. The PON
+   reason is what actually gets you in, not the BCB.
 3. **Automatic boot failover.** lk2nd counts consecutive boots that never
    reach userspace in the last 512-byte block of the `misc` partition and
    boots the recovery partition once the count reaches
@@ -551,6 +591,21 @@ All three are handled by lk2nd (the aboot replacement built by
    `S99recovery-bootcount` (reboot-edl package) as soon as userspace is up,
    so routine reboots of a healthy system never trip it. This is the only
    trigger that rescues a board whose boot partition is broken.
+
+### Flashing aboot
+
+`aboot` is the one partition that can brick the boot chain, so reflash it
+deliberately and verify:
+
+```sh
+edl w aboot aboot.mbn                 # 272220 B, the RECOVERY_KEY_GPIO=34 build
+# after a normal boot:
+strings /dev/mmcblk0p12 | grep 'recovery key'   # must print "recovery key pressed"
+```
+
+If the string is still absent, the write did not take (wrong image, wrong
+partition, or a cached build): re-run `edl w aboot` from a fresh
+`output/aboot.mbn` and re-check.
 
 Bootloader patches live in `msm89xx/image/lk2nd-patches/` and are applied by
 `generate_firmware.sh`, which also prepends the `DEFINES` to

@@ -74,6 +74,14 @@
   </div>
 
   <div class="card">
+    <h2 data-i18n="factory">Factory reset</h2>
+    <div class="muted" data-i18n="factoryDesc">Erase all user settings (the overlay). Kernel and rootfs are <b>not</b> touched &mdash; this is <code>firstboot</code>, not a reflash. Reboot to apply.</div>
+    <div class="row" style="margin-top:12px">
+      <button class="danger" id="b-factory" data-i18n="btnFactory">Factory reset</button>
+    </div>
+  </div>
+
+  <div class="card">
     <h2 data-i18n="power">Power</h2>
     <div class="row">
       <button id="b-reboot" data-i18n="btnReboot">Reboot</button>
@@ -102,6 +110,10 @@ const I18N = {
     part: "Flash one partition",
     partDesc: 'Upload a raw image and write it to the selected partition (e.g. <code>*-squashfs-boot.img</code> &rarr; <code>boot</code>, <code>*-squashfs-system.img</code> &rarr; <code>rootfs</code>).',
     btnPart: "Flash partition",
+    factory: "Factory reset",
+    factoryDesc: 'Erase all user settings (the overlay). Kernel and rootfs are <b>not</b> touched &mdash; this is <code>firstboot</code>, not a reflash. Reboot to apply.',
+    btnFactory: "Factory reset",
+    confirmFactory: "Factory reset?\n\nThis erases ALL user settings (the overlay). Kernel and rootfs are kept. Reboot to apply.",
     power: "Power",
     btnReboot: "Reboot",
     btnEdl: "Reboot to EDL",
@@ -129,6 +141,10 @@ const I18N = {
     part: "刷入单个分区",
     partDesc: '上传原始镜像并写入所选分区（例如 <code>*-squashfs-boot.img</code> &rarr; <code>boot</code>，<code>*-squashfs-system.img</code> &rarr; <code>rootfs</code>）。',
     btnPart: "刷入分区",
+    factory: "恢复出厂设置",
+    factoryDesc: '擦除所有用户设置（overlay）。kernel 和 rootfs <b>不会</b>被改动 &mdash; 相当于 <code>firstboot</code>，而非重新刷机。重启后生效。',
+    btnFactory: "恢复出厂设置",
+    confirmFactory: "恢复出厂设置？\n\n这将擦除所有用户设置（overlay）。kernel 和 rootfs 保留。重启后生效。",
     power: "电源",
     btnReboot: "重启",
     btnEdl: "重启到 EDL",
@@ -248,6 +264,12 @@ function power(action, msg) {
 
 $("b-reboot").onclick = () => power("reboot", T.confirmReboot);
 $("b-edl").onclick = () => power("edl", T.confirmEdl);
+
+$("b-factory").onclick = () => {
+  if (!confirm(T.confirmFactory)) return;
+  fetch("/cgi-bin/factory?lang=" + LANG, {method: "POST"})
+    .then(r => r.text()).then(t => alert(t));
+};
 
 refresh();
 setInterval(refresh, 15000);

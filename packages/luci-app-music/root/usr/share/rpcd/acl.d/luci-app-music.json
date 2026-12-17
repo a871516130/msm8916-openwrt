@@ -1,0 +1,28 @@
+{
+  "luci-app-music": {
+    "description": "Grant RPC access to Music playback functions",
+    "read": {
+      "ubus": {
+        "luci.music": [
+          "list",
+          "browse",
+          "status",
+          "progress"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.music": [
+          "play",
+          "pause",
+          "resume",
+          "stop",
+          "volume",
+          "seek",
+          "mode"
+        ]
+      }
+    }
+  }
+}

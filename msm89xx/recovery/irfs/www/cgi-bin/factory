@@ -1,0 +1,42 @@
+#!/bin/busybox sh
+# POST /cgi-bin/factory  (?lang=zh -> Chinese reply)
+# Factory reset: erase the overlay (rootfs_data, the user config) ONLY.
+# No reboot -- the user clicks Reboot (Power card) to apply, so the fresh
+# overlay is formatted on the next boot.
+# Kernel and rootfs are NOT touched -- this is `firstboot`, not a reflash.
+# Zeroing the head of the partition destroys the filesystem superblock;
+# fstools formats a fresh overlay on the next boot.
+. /www/cgi-bin/lib.sh
+hdr text/plain
+
+LANG=$(qs_get lang)
+[ "$LANG" = zh ] || LANG=en
+
+[ "$REQUEST_METHOD" = POST ] || {
+	[ "$LANG" = zh ] && echo "错误：需要 POST 请求" || echo "ERROR: POST required"
+	exit 0
+}
+
+data=$(find_part rootfs_data) || {
+	[ "$LANG" = zh ] && echo "错误：本板没有 overlay（rootfs_data）分区" || echo "ERROR: no overlay (rootfs_data) partition"
+	exit 0
+}
+
+if [ "$LANG" = zh ]; then
+	echo "正在擦除 overlay（$data）..."
+else
+	echo "erasing overlay ($data)..."
+fi
+
+if ! dd if=/dev/zero of="$data" bs=1M count=16 conv=fsync 2>/tmp/factory.err; then
+	sed -n '$p' /tmp/factory.err
+	[ "$LANG" = zh ] && echo "错误：擦除 overlay 失败" || echo "ERROR: erasing overlay failed"
+	exit 0
+fi
+sync
+
+if [ "$LANG" = zh ]; then
+	echo "恢复出厂设置完成（用户配置已清空）。点击「重启」即可生效。"
+else
+	echo "factory reset done (user config cleared). Click 'Reboot' to apply."
+fi
