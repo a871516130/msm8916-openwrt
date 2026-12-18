@@ -1,5 +1,5 @@
---- a/drivers/power/supply/pm8916_bms_vm.c	2026-11-22 18:32:11.242938219 +0800
-+++ b/drivers/power/supply/pm8916_bms_vm.c	2026-11-22 18:33:14.915342079 +0800
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
 @@ -78,6 +78,7 @@
  	unsigned int vbat_now;
  	struct iio_channel *batt_therm;
@@ -8,7 +8,15 @@
  };
  
  /*
-@@ -126,6 +127,55 @@
+@@ -120,12 +121,62 @@
+  */
+ static int pm8916_bms_vm_get_ocv(struct pm8916_bms_vm_battery *bat)
+ {
+-	if (ktime_get_seconds() - bat->last_ocv_time <= PM8916_BMS_VM_OCV_TIMEOUT_S)
++	if (bat->last_ocv &&
++	    ktime_get_seconds() - bat->last_ocv_time <= PM8916_BMS_VM_OCV_TIMEOUT_S)
+ 		return bat->last_ocv;
+ 
  	return bat->vbat_now;
  }
  
@@ -64,7 +72,7 @@
  static int pm8916_bms_vm_battery_get_property(struct power_supply *psy,
  					      enum power_supply_property psp,
  					      union power_supply_propval *val)
-@@ -171,9 +221,14 @@
+@@ -171,9 +222,14 @@
  		if (!info->ocv_table[0])
  			return -ENODATA;
  
@@ -82,7 +90,17 @@
  		if (val->intval < 0)
  			return val->intval;
  
-@@ -312,6 +367,11 @@
+@@ -198,7 +254,8 @@
+ 		 * We expose the last known OCV value on boot, invalidating it after
+ 		 * PM8916_BMS_VM_OCV_TIMEOUT_S seconds.
+ 		 */
+-		if (ktime_get_seconds() - bat->last_ocv_time > PM8916_BMS_VM_OCV_TIMEOUT_S)
++		if (!bat->last_ocv ||
++		    ktime_get_seconds() - bat->last_ocv_time > PM8916_BMS_VM_OCV_TIMEOUT_S)
+ 			return -ENODATA;
+ 
+ 		val->intval = bat->last_ocv;
+@@ -312,6 +369,11 @@
  	if (ret < 0)
  		return -EINVAL;
  
