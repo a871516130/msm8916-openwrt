@@ -1,5 +1,41 @@
 # MF32LT 移植进度记录
 
+## 2026-12-18 会话（6）：从上游挑补丁 + 同步在途工作
+
+### 上游关系（重要）
+
+`akbar-npj/msm8916-openwrt` 与我们是**两条独立历史**（`git merge-base` 返回 1），
+它 1683 个提交我们没有、我们 530 个它没有 → **不能 merge**，只能按提交挑。
+上游最新 2026-12-17（PR #236）。
+
+### 挑过来的（`msm89xx/patches/`）
+
+| 上游提交 | 内容 | 说明 |
+|---|---|---|
+| `576e842e` | `888-asoc-qcom-q6asm-dai-fix-stream-teardown-race` | 通话路径 stream 拆除竞态；我们 `CONFIG_SND_SOC_QDSP6=m`，`q6asm-dai.ko` 在镜像里。上游先编为 884、后重编号 888，按最终号收 |
+| `30e1fa8f` | firstboot 可重入 + `tests/firstboot-guard/` | base-files 升级后 `99-msm89xx-firstboot` 会重跑，加了 guard |
+| `60734df1` | ufi-voice 关闭 PCM 前 `voicectl quiesce` | 修 AFE close 超时 -110 导致的 Q6 音频卡死。移植时 `PKG_RELEASE` 取 28（上游 30→31） |
+| `886`（并入 `873`） | bms `last_ocv` 非零守卫 | 上游单独一个补丁号，但我们 `873` 改的是同一个函数，合并后重新生成 hunk，`patch -p1 --fuzz=0` 通过 |
+
+### 没要的
+
+- `882` jz08c-v50 / `883` mf800b-lcd DTS：板子我们没有
+- `884`/`885` st7735r：`CONFIG_DRM_TINY_ST7735R` 未启用，驱动没编
+- `887` qcom_smd bounce buffer：`CONFIG_QCOM_SMD` 未启用（只有 `SMD_RPM=y`）
+- power-button 5 个提交：上游仍保留双击重启、松手触发，与用户要求的语义相反；
+  而且**上游的 813 补丁仍只有 `PON_PSHOLD_WARM_RESET`，没修 `data->mode` 的关机 bug**
+- `5050ff26` 默认 SIP 账号：上游演示配置，和我们的 `ufi-voice-asterisk-apply` 不同
+
+### 同步踩坑（两次）
+
+- `openwrt/` 是构建树，**直接 `make` 不会同步真源**：
+  - `packages/` → `openwrt/package/msm8916/`（只有 `./build.sh` 的 `sync_project_packages()` 会做）
+  - `msm89xx/` → `openwrt/target/linux/msm89xx/`（`install_target()` 的 `cp -a`）
+  - 不同步的后果：改了补丁/脚本，编出来的镜像里还是旧内容（`luci-app-music` 的
+    `[object HTMLButtonElement]` 就是这么来的）
+- 同步时用「先 `rm -rf` 再 `cp -a`」，否则真源已删除的旧文件会残留在包里
+  （`ufi-voice` 的 `ufi-voice-call`/`calllog` 就残留过）
+
 ## 2026-12-16 会话（5）：按键语义纠正 + 关机 bug（poweroff 其实是重启）
 
 ### 按键语义（用户纠正）
