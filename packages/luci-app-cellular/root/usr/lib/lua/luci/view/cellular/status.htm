@@ -2,69 +2,69 @@
 <h2 name="content"><%:Cellular Network%></h2>
 
 <style type="text/css">
-.mmm-page { font-size: 13px; }
-.mmm-page table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
-.mmm-page th, .mmm-page td {
-    border: 1px solid rgba(128,128,128,.25);
-    padding: 5px 10px;
-    text-align: left;
-    vertical-align: top;
+/* 只补主题没有的东西：指标磁贴、信号条容器、等宽值、行内表单。
+   颜色一律走主题变量并带回退值，跟随明暗主题切换。 */
+.mmm-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 4px 0 14px;
 }
-.mmm-page th {
-    background: rgba(128,128,128,.10);
-    width: 34%;
-    color: #444;
-    font-weight: bold;
+.mmm-tile {
+    border: 1px solid var(--border-color-medium, rgba(128,128,128,.28));
+    border-radius: 8px;
+    background: var(--background-color-low, rgba(128,128,128,.06));
+    padding: 10px 12px;
+    min-width: 0;
 }
-.mmm-page h3 { margin: 4px 0 6px; font-size: 14px; }
-.mmm-page code { font-family: monospace; font-size: 12px; }
-.mmm-page .err {
-    padding: 10px 14px;
-    border: 1px solid #c00;
-    border-radius: 6px;
-    background: rgba(200,0,0,.08);
-    color: #a00;
+.mmm-tile-k {
+    display: block;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-color-medium, #666);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-.mmm-page .ok {
-    padding: 10px 14px;
-    border: 1px solid #2e7d32;
-    border-radius: 6px;
-    background: rgba(46,125,50,.08);
-    color: #2e7d32;
+.mmm-tile-v {
+    display: block;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text-color-high, #222);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-.mmm-page .warn {
-    padding: 10px 14px;
-    border: 1px solid #ef6c00;
-    border-radius: 6px;
-    background: rgba(239,108,0,.10);
-    color: #b25000;
+.mmm-tile .cbi-progressbar { margin: 6px 0 0; min-width: 0; height: 6px; }
+.mmm-tile .cbi-progressbar::before { content: none; }
+.mmm-mono { font-family: monospace; font-size: 12px; word-break: break-all; }
+.mmm-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+.mmm-inline > select, .mmm-inline > input[type="text"] { min-width: 12em; }
+.mmm-hint {
+    display: block;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-color-medium, #666);
+    margin-top: 3px;
 }
-.mmm-page form { margin: 0 0 16px 0; }
-.mmm-page form .row {
-    display: flex; align-items: center; gap: 10px; margin: 6px 0;
-    flex-wrap: wrap;
+.mmm-step {
+    font-family: monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--text-color-medium, #666);
 }
-.mmm-page form label { min-width: 120px; }
-.mmm-page form input[type="text"], .mmm-page form select {
-    padding: 4px 8px; border: 1px solid rgba(128,128,128,.4);
-    border-radius: 3px; background: #fff; color: #333;
+.mmm-nowrap { white-space: nowrap; }
+.mmm-steps { display: flex; gap: 4px; margin: 0 0 6px; }
+.mmm-steps > i {
+    flex: 1; height: 6px; border-radius: 3px;
+    background: var(--border-color-medium, rgba(128,128,128,.3));
 }
-.mmm-page .btn {
-    padding: 5px 14px; border: 1px solid rgba(128,128,128,.4);
-    border-radius: 3px; background: rgba(128,128,128,.12);
-    cursor: pointer; font-size: 12px;
-}
-.mmm-page .btn.primary { background: #2e7d32; color: #fff; border-color: #2e7d32; }
-.mmm-page .hint { font-size: 11px; color: #666; margin-top: 4px; display: block; }
-.mmm-bar {
-    display: block; height: 16px; border: 1px solid rgba(128,128,128,.4);
-    border-radius: 3px; background: rgba(128,128,128,.08); overflow: hidden;
-    max-width: 320px;
-}
-.mmm-bar > span { display: block; height: 100%; background: #2e7d32; }
-.mmm-bar.low > span { background: #ef6c00; }
-.mmm-bar.nosig > span { background: #c62828; }
-.mmm-sig-text { font-size: 11px; color: #666; margin-top: 2px; display: block; }
+.mmm-steps > i.cur  { background: var(--primary-color-medium, #1976d2); }
+.mmm-steps > i.ok   { background: var(--success-color, #2e7d32); }
+.mmm-steps > i.warn { background: var(--warning-color, #ef6c00); }
+.mmm-steps > i.err  { background: var(--error-color, #c62828); }
 </style>
 
 <%
@@ -79,371 +79,469 @@
         if not s or s == "" or s == "--" or s == "-" then return "--" end
         return translate(s)
     end
-    local function h3(t) out[#out + 1] = "<h3>" .. esc(t) .. "</h3>" end
-    local function tbl() out[#out + 1] = "<table>" end
-    local function endtbl() out[#out + 1] = "</table>" end
-    local function row(label, val, mono, custom)
+
+    -- 一张卡片：标题 + 可选说明 + 内容
+    local function card(title, descr)
+        out[#out + 1] = "<div class=\"cbi-section\"><h3>" .. esc(translate(title))
+            .. "</h3>"
+        if descr and descr ~= "" then
+            out[#out + 1] = "<div class=\"cbi-section-descr\">"
+                .. esc(translate(descr)) .. "</div>"
+        end
+    end
+    local function endcard() out[#out + 1] = "</div>" end
+
+    -- 一行键值：左标题（180px，主题规则）+ 右值
+    local function vrow(label, val, mono, custom, hint)
         local vh
         if custom then vh = custom
-        elseif mono then vh = "<code>" .. esc(T(val)) .. "</code>"
+        elseif mono then vh = "<span class=\"mmm-mono\">" .. esc(T(val)) .. "</span>"
         else vh = esc(T(val)) end
-        out[#out + 1] = "<tr><th>" .. esc(label) .. "</th><td>" .. vh
-            .. "</td></tr>"
+        out[#out + 1] = "<div class=\"cbi-value\"><label class=\"cbi-value-title\">"
+            .. esc(label) .. "</label><div class=\"cbi-value-field\">" .. vh
+            .. "</div></div>"
+        if hint and hint ~= "" then
+            out[#out + 1] = "<div class=\"cbi-value\"><label class=\"cbi-value-title\"></label>"
+                .. "<div class=\"cbi-value-field\"><span class=\"mmm-hint\">"
+                .. esc(translate(hint)) .. "</span></div></div>"
+        end
+    end
+
+    -- 指标磁贴
+    local function tile(k, v, bar_pct)
+        local vh
+        if bar_pct then
+            vh = "<span class=\"mmm-tile-v\">" .. esc(v) .. "</span>"
+                .. "<div class=\"cbi-progressbar\"><div style=\"width:"
+                .. tostring(bar_pct) .. "%\"></div></div>"
+        else
+            vh = "<span class=\"mmm-tile-v\">" .. esc(v) .. "</span>"
+        end
+        out[#out + 1] = "<div class=\"mmm-tile\"><span class=\"mmm-tile-k\">"
+            .. esc(translate(k)) .. "</span>" .. vh .. "</div>"
+    end
+    local function tiles_open() out[#out + 1] = "<div class=\"mmm-tiles\">" end
+    local function tiles_close() out[#out + 1] = "</div>" end
+
+    -- RSRP(-140..-90 dBm) → 0..100%，仅用于信号条
+    local function rsrp_pct(v)
+        local n = tonumber(tostring(v or ""):match("-?%d+"))
+        if not n then return nil end
+        local p = math.floor((n + 140) * 100 / 50)
+        if p < 0 then p = 0 elseif p > 100 then p = 100 end
+        return p
+    end
+    local function kbps(v)
+        if not v or v == "" then return "--" end
+        local n = tonumber(v)
+        if not n then return tostring(v) end
+        if n >= 1000 then return string.format("%.1f Mbps", n / 1000) end
+        return string.format("%.0f kbps", n)
     end
 
     -- 操作结果提示
     if d.msg and #d.msg > 0 then
         local is_err = d.msg:find("失败", 1, true) or d.msg:find("error", 1, true)
             or d.msg:find("failed", 1, true)
-        local cls = is_err and "err" or "ok"
-        out[#out + 1] = "<div class=\"" .. cls .. "\">" .. esc(d.msg)
-            .. "</div>"
+        out[#out + 1] = "<div class=\"alert-message "
+            .. (is_err and "danger" or "success") .. "\">" .. esc(d.msg) .. "</div>"
     end
 
     if d.error then
-        out[#out + 1] = "<div class=\"err\">" .. esc(d.error) .. "</div>"
+        out[#out + 1] = "<div class=\"alert-message danger\">" .. esc(d.error) .. "</div>"
     else
         if d.warning then
-            out[#out + 1] = "<div class=\"warn\">" .. esc(d.warning) .. "</div>"
+            out[#out + 1] = "<div class=\"alert-message warning\">" .. esc(d.warning) .. "</div>"
         end
         if d.nosim then
-            out[#out + 1] = "<div class=\"warn\">"
+            out[#out + 1] = "<div class=\"alert-message warning\">"
                 .. esc(translate("No SIM card (physical SIM / eSIM) detected; "
                     .. "registration and base-station data were skipped."))
                 .. "</div>"
         end
-        -- 飞行模式：状态显示（modem.generic.state） + 开/关按钮。
-        -- 开启=mmcli --disable（state→disabled），关闭=mmcli --enable。
-        -- 放在页面顶部操作区，方便快速切换。
-        h3(translate("Airplane mode"))
-        tbl()
-        do
-            local am_on = (d.modem_state == "disabled")
-            out[#out + 1] = "<tr><th>" .. esc(translate("Airplane mode")) .. "</th><td>"
-                .. (am_on and esc(translate("On (radio disabled)"))
-                    or esc(translate("Off"))) .. "</td></tr>"
-            out[#out + 1] = "<tr><th>" .. esc(translate("Action")) .. "</th><td>"
-                .. "<form method=\"post\" action=\"\" style=\"display:inline\">"
-                .. "<input type=\"hidden\" name=\"act\" value=\"airplane\" />"
-                .. "<input type=\"hidden\" name=\"on\" value=\""
-                .. ((am_on and "0") or "1") .. "\" />"
-                .. "<button type=\"submit\" class=\"btn primary\">"
-                .. esc(am_on and translate("Turn off airplane mode")
-                    or translate("Turn on airplane mode"))
-                .. "</button></form></td></tr>"
-        end
-        endtbl()
+    end
 
-        -- 运营商配置(APN)：modemmanager 页只读展示，这里保留为可操作的下拉
-        h3(translate("Carrier configuration"))
-        tbl()
-        do
-            local cur_carrier = d.force_carrier or "auto"
-            out[#out + 1] = "<tr><th>" .. esc(translate("Carrier configuration")) .. "</th><td>"
-                .. "<form method=\"post\" action=\"\" style=\"display:inline\">"
-                .. "<input type=\"hidden\" name=\"act\" value=\"setcarrier\" />"
-                .. "<select name=\"carrier\" onchange=\"this.form.submit()\">"
-            for _, opt in ipairs({ { "auto", "default (auto)" },
-                                   { "46000", "China Mobile" },
-                                   { "46006", "China Unicom" },
-                                   { "46011", "China Telecom" } }) do
-                local sel = (cur_carrier == opt[1]) and " selected=\"selected\"" or ""
-                out[#out + 1] = "<option value=\"" .. opt[1] .. "\"" .. sel .. ">"
-                    .. esc(translate(opt[2])) .. "</option>"
-            end
-            out[#out + 1] = "</select></form></td></tr>"
+    -- 概览：把最常看的四项提到最上面
+    local cell = d.cell or {}
+    local am_on = (d.modem_state == "disabled")
+    if not d.error then
+        tiles_open()
+        if d.nosim then
+            tile("Signal quality", "--")
+            tile("Current band (QMI)", "--")
+            tile("Serving RSRP", "--")
+        else
+            local pct = rsrp_pct(cell.sig_rsrp)
+            tile("Signal quality", cell.sig_rsrp and (T(cell.sig_rsrp)) or "--", pct)
+            tile("Current band (QMI)", d.band and T(d.band) or "--")
+            tile("Serving RSRP", cell.sig_rsrp and T(cell.sig_rsrp) or "--")
         end
-        endtbl()
+        tile("Current downlink (actual)", cell.rate_dl and kbps(cell.rate_dl) or "--")
+        tiles_close()
+    end
+
+    -- 飞行模式：状态显示（modem.generic.state） + 开/关按钮。
+    -- 开启=mmcli --disable（state→disabled），关闭=mmcli --enable。
+    if not d.error then
+        card("Airplane mode")
+        vrow(translate("Status"),
+            am_on and translate("On (radio disabled)") or translate("Off"))
+        vrow(translate("Action"), nil, nil,
+            "<form method=\"post\" action=\"\" class=\"mmm-inline\">"
+            .. "<input type=\"hidden\" name=\"act\" value=\"airplane\" />"
+            .. "<input type=\"hidden\" name=\"on\" value=\""
+            .. ((am_on and "0") or "1") .. "\" />"
+            .. "<button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+            .. esc(am_on and translate("Turn off airplane mode")
+                or translate("Turn on airplane mode"))
+            .. "</button></form>")
+        endcard()
+
+        -- 运营商配置 + 网络模式：都是下拉即生效（onchange 提交）
+        card("Carrier configuration")
+        local cur_carrier = d.force_carrier or "auto"
+        local copts = { { "auto", "default (auto)" },
+                        { "46000", "China Mobile" },
+                        { "46006", "China Unicom" },
+                        { "46011", "China Telecom" } }
+        local sel_html = "<form method=\"post\" action=\"\" class=\"mmm-inline\">"
+            .. "<input type=\"hidden\" name=\"act\" value=\"setcarrier\" />"
+            .. "<select name=\"carrier\" onchange=\"this.form.submit()\">"
+        for _, opt in ipairs(copts) do
+            sel_html = sel_html .. "<option value=\"" .. opt[1] .. "\""
+                .. ((cur_carrier == opt[1]) and " selected=\"selected\"" or "") .. ">"
+                .. esc(translate(opt[2])) .. "</option>"
+        end
+        vrow(translate("Carrier configuration"), nil, nil, sel_html .. "</select></form>")
+        endcard()
 
         -- 网络模式（RAT 策略）：写 qcom-carrier-autocfg 的 allowed_mode /
         -- preferred_mode。allowed=3g 锁定 3G（本板 gsm-umts 基带），4g 锁定
         -- LTE（仅 4G 基带有效，本板会失败），3g|4g 双 RAT + 首选。
-        h3(translate("Network mode"))
-        tbl()
-        out[#out + 1] = "<tr><th>" .. esc(translate("Network mode")) .. "</th><td>"
-            .. "<form method=\"post\" action=\"\" style=\"display:inline\">"
+        card("Network mode")
+        local modes = {
+            { "auto",  "auto (carrier default)" },
+            { "any",   "any (all supported)" },
+            { "2g",    "2G only (GSM)" },
+            { "3g",    "3G only (WCDMA/UMTS)" },
+            { "4g",    "4G only (LTE)" },
+            { "3g|4g", "3G/4G (prefer 4G)" },
+            { "4g|3g", "3G/4G (prefer 3G)" },
+        }
+        local mhtml = "<form method=\"post\" action=\"\" class=\"mmm-inline\">"
             .. "<input type=\"hidden\" name=\"act\" value=\"mode\" />"
             .. "<select name=\"allowed_mode\" onchange=\"this.form.submit()\">"
-        -- allowed_mode 选项（qcom-carrier-autocfg → network.modem.allowedmode，
-        -- proto 支持 2g/3g/4g/5g/any 及复合 "X|Y"（后者为 preferred）；
-        -- 本页未开放 5g 选项）。复合 "3g|4g"=双模首选4G、"4g|3g"=双模首选3G。
-        local modes = {
-            { "auto",  "auto (carrier default)", "4g" },
-            { "any",   "any (all supported)",    "" },
-            { "2g",    "2G only (GSM)",          "" },
-            { "3g",    "3G only (WCDMA/UMTS)",   "" },
-            { "4g",    "4G only (LTE)",          "" },
-            { "3g|4g", "3G/4G (prefer 4G)",      "4g" },
-            { "4g|3g", "3G/4G (prefer 3G)",      "3g" },
-        }
         for _, opt in ipairs(modes) do
-            local sel = (d.allowed_mode == opt[1]) and " selected=\"selected\"" or ""
-            out[#out + 1] = "<option value=\"" .. opt[1] .. "\"" .. sel .. ">"
+            mhtml = mhtml .. "<option value=\"" .. opt[1] .. "\""
+                .. ((d.allowed_mode == opt[1]) and " selected=\"selected\"" or "") .. ">"
                 .. esc(translate(opt[2])) .. "</option>"
         end
-        out[#out + 1] = "</select>"
-            .. "</form></td></tr>"
-        -- 说明：本板基带支持 4G/3G，无 5G(NR)
-        out[#out + 1] = "<tr><th>" .. esc(translate("Baseband")) .. "</th><td>"
-            .. esc(translate("This baseband supports 4G (LTE) and 3G (GSM/UMTS); "
-                .. "5G (NR) is not supported."))
-            .. "</td></tr>"
-        endtbl()
+        vrow(translate("Network mode"), nil, nil, mhtml .. "</select></form>")
+        vrow(translate("Baseband"), nil, nil,
+            esc(translate("This baseband supports 4G (LTE) and 3G (GSM/UMTS); "
+                .. "5G (NR) is not supported.")))
+        endcard()
 
-        -- 网络注册/信号质量/QMI 射频层已由 luci-proto-modemmanager 的
-        -- "Cellular Modem" 页展示，本页不重复显示。
         -- Radio bands: modemmanager 页未展示频段，本页保留。
-
         if d.band or d.current_bands or d.supported_bands then
-            h3(translate("Radio bands"))
-            tbl()
-            if d.band then
-                row(translate("Current band (QMI)"), d.band, true)
-            end
-            if d.channel then
-                row(translate("Current channel"), d.channel, true)
-            end
+            card("Radio bands")
+            if d.band then vrow(translate("Current band (QMI)"), d.band, true) end
+            if d.channel then vrow(translate("Current channel"), d.channel, true) end
             if d.current_bands and d.current_bands ~= "--" then
-                row(translate("Current bands (MM)"), d.current_bands, true)
+                vrow(translate("Current bands (MM)"), d.current_bands, true)
             end
             local sup = d.supported_bands
             if (not sup or sup == "--") and d.cell and d.cell.qmi_bands then
                 sup = d.cell.qmi_bands
             end
             if sup and sup ~= "--" then
-                row(translate("Supported bands"), sup, true)
+                vrow(translate("Supported bands"), sup, true)
             end
-            endtbl()
+            endcard()
         end
 
         -- QMI 射频层：modemmanager 页(上游)只有 mmcli Cell Location，
         -- 没有服务注册状态/漫游，本页补上
         if d.serving_reg or d.roaming then
-            h3(translate("QMI radio layer"))
-            tbl()
-            row(translate("Serving registration state"), d.serving_reg)
-            if d.roaming then
-                row(translate("Roaming status"), d.roaming)
-            end
-            endtbl()
+            card("QMI radio layer")
+            vrow(translate("Serving registration state"), d.serving_reg)
+            if d.roaming then vrow(translate("Roaming status"), d.roaming) end
+            endcard()
         end
     end
 
     -- 基站信令（服务小区/邻区 + 信号强度）。
-    -- 不重复 PLMN/TAC：modemmanager 页(上游)的 Cell Location 已有 MCC/MNC/TAC，
-    -- 本页只显示上游没有的（GCI/EARFCN/band/serving cell/RSRP/RSRQ/SNR/邻区）。
-    if not d.nosim and d.cell and (d.cell.gci or d.cell.earfcn or d.cell.serving_cell or
-                   (d.cell.cells and #d.cell.cells > 0)) then
-        h3(translate("Base station signaling"))
-        tbl()
-        if d.cell.gci then
-            row(translate("Global cell ID"), d.cell.gci, true)
+    -- 不重复 PLMN/TAC：modemmanager 页(上游)的 Cell Location 已有 MCC/MNC/TAC。
+    if not d.nosim and cell and (cell.gci or cell.earfcn or cell.serving_cell or
+                   (cell.cells and #cell.cells > 0)) then
+        card("Base station signaling")
+        if cell.gci then vrow(translate("Global cell ID"), cell.gci, true) end
+        if cell.earfcn then vrow(translate("EARFCN"), cell.earfcn, true) end
+        if cell.earfcn_band then
+            vrow(translate("LTE band"), "band " .. cell.earfcn_band, true)
         end
-        if d.cell.earfcn then
-            row(translate("EARFCN"), d.cell.earfcn, true)
+        if cell.serving_cell then
+            vrow(translate("Serving cell ID"), cell.serving_cell, true)
         end
-        if d.cell.earfcn_band then
-            row(translate("LTE band"), "band " .. d.cell.earfcn_band, true)
-        end
-        if d.cell.serving_cell then
-            row(translate("Serving cell ID"), d.cell.serving_cell, true)
-        end
-        if d.cell.sig_rsrp then
-            row(translate("Serving RSRP"), d.cell.sig_rsrp, true)
-        end
-        if d.cell.sig_rsrq then
-            row(translate("Serving RSRQ"), d.cell.sig_rsrq, true)
-        end
-        if d.cell.sig_snr then
-            row(translate("Serving SNR"), d.cell.sig_snr, true)
-        end
-        endtbl()
+        if cell.sig_rsrp then vrow(translate("Serving RSRP"), cell.sig_rsrp, true) end
+        if cell.sig_rsrq then vrow(translate("Serving RSRQ"), cell.sig_rsrq, true) end
+        if cell.sig_snr then vrow(translate("Serving SNR"), cell.sig_snr, true) end
 
-        if d.cell.cells and #d.cell.cells > 0 then
-            tbl()
-            out[#out + 1] = "<tr><th>" .. esc(translate("Cell"))
-                .. "</th><th>" .. esc(translate("PCI")) .. "</th>"
-                .. "<th>" .. esc(translate("RSRP")) .. "</th>"
-                .. "<th>" .. esc(translate("RSRQ")) .. "</th>"
-                .. "<th>" .. esc(translate("RSSI")) .. "</th></tr>"
-            for _, c in ipairs(d.cell.cells) do
-                out[#out + 1] = "<tr><td>" .. esc("Cell " .. c.idx) .. "</td>"
-                    .. "<td>" .. esc(T(c.pci)) .. "</td>"
-                    .. "<td>" .. esc(T(c.rsrp)) .. "</td>"
-                    .. "<td>" .. esc(T(c.rsrq)) .. "</td>"
-                    .. "<td>" .. esc(T(c.rssi)) .. "</td></tr>"
+        if cell.cells and #cell.cells > 0 then
+            out[#out + 1] = "<table class=\"table\">"
+                .. "<tr class=\"tr table-titles\">"
+                .. "<th class=\"th\">" .. esc(translate("Cell")) .. "</th>"
+                .. "<th class=\"th\">" .. esc(translate("PCI")) .. "</th>"
+                .. "<th class=\"th\">" .. esc(translate("RSRP")) .. "</th>"
+                .. "<th class=\"th\">" .. esc(translate("RSRQ")) .. "</th>"
+                .. "<th class=\"th\">" .. esc(translate("RSSI")) .. "</th></tr>"
+            for _, c in ipairs(cell.cells) do
+                out[#out + 1] = "<tr class=\"tr\"><td class=\"td\">"
+                    .. esc("Cell " .. c.idx) .. "</td>"
+                    .. "<td class=\"td\">" .. esc(T(c.pci)) .. "</td>"
+                    .. "<td class=\"td\">" .. esc(T(c.rsrp)) .. "</td>"
+                    .. "<td class=\"td\">" .. esc(T(c.rsrq)) .. "</td>"
+                    .. "<td class=\"td\">" .. esc(T(c.rssi)) .. "</td></tr>"
             end
-            endtbl()
+            out[#out + 1] = "</table>"
         end
+        endcard()
     end
 
     -- 连接速率 + 理论峰值（实测需数据连接激活；理论按制式/频段标称）。
-    if d.cell and (d.cell.rate_dl or d.cell.rate_ul or d.cell.earfcn_band) then
-        h3(translate("Data rate"))
-        tbl()
-        local function kbps(v)
-            if not v or v == "" then return "--" end
-            local n = tonumber(v)
-            if not n then return esc(v) end
-            if n >= 1000 then return string.format("%.1f Mbps", n / 1000) end
-            return string.format("%.0f kbps", n)
+    if cell and (cell.rate_dl or cell.rate_ul or cell.earfcn_band) then
+        card("Data rate")
+        vrow(translate("Current downlink (actual)"), kbps(cell.rate_dl), true)
+        vrow(translate("Current uplink (actual)"), kbps(cell.rate_ul), true)
+        if cell.earfcn_band then
+            vrow(translate("Theoretical downlink"), "150 Mbps", true)
+            vrow(translate("Theoretical uplink"), "50 Mbps", true)
+            vrow(translate("Theoretical basis"),
+                translate("LTE Cat4, 20 MHz (theoretical)"), true)
         end
-        row(translate("Current downlink (actual)"), kbps(d.cell.rate_dl), true)
-        row(translate("Current uplink (actual)"), kbps(d.cell.rate_ul), true)
-        if d.cell.earfcn_band then
-            row(translate("Theoretical downlink"), "150 Mbps", true)
-            row(translate("Theoretical uplink"), "50 Mbps", true)
-            row(translate("Theoretical basis"), translate("LTE Cat4, 20 MHz (theoretical)"), true)
-        end
-        endtbl()
+        endcard()
     end
 
-    -- SIM 卡槽信息。不重复 ICCID/IMSI：modemmanager 页(上游)的 SIMs
-    -- 已有每个 SIM 的 ICCID/IMSI，本页只显示上游没有的（活动卡槽 + 卡槽状态）。
-    h3(translate("SIM card"))
-    tbl()
-    row(translate("Active SIM slot"), d.sim and d.sim.select or "--", true)
-    endtbl()
+    -- SIM 卡槽信息。不重复 ICCID/IMSI：modemmanager 页(上游)已有。
+    card("SIM card")
+    vrow(translate("Active SIM slot"), d.sim and d.sim.select or "--", true)
     if d.sim and d.sim.slots and #d.sim.slots > 0 then
-        tbl()
-        out[#out + 1] = "<tr><th>" .. esc(translate("Slot"))
-            .. "</th><th>" .. esc(translate("Card state")) .. "</th>"
-            .. "<th>" .. esc(translate("UPIN state")) .. "</th></tr>"
+        out[#out + 1] = "<table class=\"table\">"
+            .. "<tr class=\"tr table-titles\">"
+            .. "<th class=\"th\">" .. esc(translate("Slot")) .. "</th>"
+            .. "<th class=\"th\">" .. esc(translate("Card state")) .. "</th>"
+            .. "<th class=\"th\">" .. esc(translate("UPIN state")) .. "</th></tr>"
         for _, s in ipairs(d.sim.slots) do
-            out[#out + 1] = "<tr><td>" .. esc("Slot " .. s.num) .. "</td>"
-                .. "<td>" .. esc(T(s.state)) .. "</td>"
-                .. "<td>" .. esc(T(s.upin)) .. "</td></tr>"
+            out[#out + 1] = "<tr class=\"tr\"><td class=\"td\">"
+                .. esc("Slot " .. s.num) .. "</td>"
+                .. "<td class=\"td\">" .. esc(T(s.state)) .. "</td>"
+                .. "<td class=\"td\">" .. esc(T(s.upin)) .. "</td></tr>"
         end
-        endtbl()
+        out[#out + 1] = "</table>"
     end
+    endcard()
 
     -- 切卡
-    h3(translate("SIM slot switching"))
+    card("SIM slot switching")
     local cur = d.sim and d.sim.select or "sim"
-    out[#out + 1] = "<form method=\"post\" action=\"\">"
+    local sw = "<form method=\"post\" action=\"\" class=\"mmm-inline\">"
         .. "<input type=\"hidden\" name=\"act\" value=\"switch\" />"
-        .. "<div class=\"row\"><label>" .. esc(translate("Active SIM")) .. "</label>"
         .. "<select name=\"select\">"
     for _, opt in ipairs({ {"sim", "Physical SIM"},
                            {"esim1", "eSIM 1"}, {"esim2", "eSIM 2"} }) do
-        local sel = (cur == opt[1]) and " selected=\"selected\"" or ""
-        out[#out + 1] = "<option value=\"" .. opt[1] .. "\"" .. sel .. ">"
+        sw = sw .. "<option value=\"" .. opt[1] .. "\""
+            .. ((cur == opt[1]) and " selected=\"selected\"" or "") .. ">"
             .. esc(translate(opt[2])) .. "</option>"
     end
-    out[#out + 1] = "</select>"
-        .. "<button type=\"submit\" class=\"btn primary\">"
-        .. esc(translate("Switch")) .. "</button></div>"
-        .. "<span class=\"hint\">"
-        .. esc(translate("Switching restarts the modem so it re-detects the selected SIM."))
-        .. "</span></form>"
+    vrow(translate("Active SIM"), nil, nil,
+        sw .. "</select><button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+        .. esc(translate("Switch")) .. "</button></form>",
+        "Switching restarts the modem so it re-detects the selected SIM.")
+    endcard()
 
     -- IMEI 修改
-    h3(translate("IMEI modification"))
+    card("IMEI modification")
+    vrow(translate("Current IMEI (NV)"), nil, nil,
+        "<input type=\"text\" value=\"" .. esc(d.imei_nv or "") .. "\""
+        .. " readonly=\"readonly\" class=\"mmm-mono\" style=\"min-width:12em\" />")
     out[#out + 1] = "<form method=\"post\" action=\"\">"
         .. "<input type=\"hidden\" name=\"act\" value=\"imei\" />"
-        .. "<div class=\"row\"><label>" .. esc(translate("Current IMEI (NV)")) .. "</label>"
-        .. "<input type=\"text\" value=\"" .. esc(d.imei_nv or "") .. "\""
-        .. " readonly=\"readonly\" />"
-        .. "</div>"
-        .. "<div class=\"row\"><label>" .. esc(translate("New IMEI")) .. "</label>"
-        .. "<input type=\"text\" name=\"imei\" maxlength=\"15\" pattern=\"[0-9]{15}\""
-        .. " required=\"required\" placeholder=\"" .. esc(translate("Enter 15-digit IMEI")) .. "\" />"
-        .. "<button type=\"submit\" class=\"btn primary\">"
-        .. esc(translate("Write IMEI")) .. "</button></div>"
-        .. "<span class=\"hint\">"
-        .. esc(translate("The IMEI is written to NV item 550 and persisted. Writing takes a few seconds."))
-        .. "</span></form>"
-
+    vrow(translate("New IMEI"), nil, nil,
+        "<input type=\"text\" name=\"imei\" maxlength=\"15\" pattern=\"[0-9]{15}\""
+        .. " required=\"required\" class=\"mmm-mono\" style=\"min-width:12em\""
+        .. " placeholder=\"" .. esc(translate("Enter 15-digit IMEI")) .. "\" />"
+        .. " <button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+        .. esc(translate("Write IMEI")) .. "</button>",
+        "The IMEI is written to NV item 550 and persisted. Writing takes a few seconds.")
+    out[#out + 1] = "</form>"
     -- IMEI 写入进度显示（页面 JS 轮询 cellular_imei_progress 端点，
     -- imei-write-flow 每步写一条到 /tmp/imei-progress）。
-    out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Write progress")) .. "</label>"
-        .. "<span id=\"imei-progress\" class=\"imei-progress\">"
-        .. esc(translate("idle - start a write to see each step")) .. "</span></div>"
+    vrow(translate("Write progress"), nil, nil,
+        "<div class=\"mmm-steps\" id=\"imei-progress-steps\" data-n=\"7\"></div>"
+        .. "<span id=\"imei-progress\" class=\"mmm-step\">"
+        .. esc(translate("idle - start a write to see each step")) .. "</span>")
+    endcard()
 
     -- IMEI 备份 / 还原：
     -- 下载 → cellular_imei_backup 端点（?act=regen 强制重新生成）直接另存
     -- 打包的 NV 分区归档；上传 → multipart 字段 backup，交 imei-nv-restore.sh
     -- 后台写回 NV 并做三处验证（进度沿用下方轮询）。
-    h3(translate("IMEI backup & restore"))
-    out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Backup")) .. "</label>"
-        .. "<a class=\"btn\" href=\""
+    card("IMEI backup & restore")
+    vrow(translate("Backup"), nil, nil,
+        "<a class=\"cbi-button cbi-button-action\" href=\""
         .. esc(luci.dispatcher.build_url("admin", "status", "cellular_imei_backup") .. "?act=regen")
-        .. "\">" .. esc(translate("Download NV partition backup")) .. "</a>"
-        .. "<span class=\"hint\">"
-        .. esc(translate("Backup packages the NV partitions fsg/modemst1/modemst2 (NV item 550 lives there). Latest backup: %s (IMEI %s).")
-            :format(d.nv_backup_latest or "--", d.nv_backup_imei or "--"))
-        .. "</span></div>"
-
+        .. "\">" .. esc(translate("Download NV partition backup")) .. "</a>",
+        esc(translate("Backup packages the NV partitions fsg/modemst1/modemst2 (NV item 550 lives there). Latest backup: %s (IMEI %s).")
+            :format(d.nv_backup_latest or "--", d.nv_backup_imei or "--")))
     out[#out + 1] = "<form method=\"post\" action=\"\" enctype=\"multipart/form-data\">"
         .. "<input type=\"hidden\" name=\"act\" value=\"restore\" />"
-        .. "<div class=\"row\"><label>" .. esc(translate("Restore from backup file")) .. "</label>"
-        .. "<input type=\"file\" name=\"backup\" accept=\".gz,.tgz,application/gzip\""
+    vrow(translate("Restore from backup file"), nil, nil,
+        "<input type=\"file\" name=\"backup\" accept=\".gz,.tgz,application/gzip\""
         .. " required=\"required\" />"
-        .. "<button type=\"submit\" class=\"btn primary\">"
-        .. esc(translate("Restore NV backup")) .. "</button></div>"
-        .. "<span class=\"hint\">"
-        .. esc(translate("Upload the archive downloaded above; the NV partitions are written back and the modem is reset, then NV550/QMI/mmcli are verified."))
-        .. "</span></form>"
+        .. " <button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+        .. esc(translate("Restore NV backup")) .. "</button>",
+        "Upload the archive downloaded above; the NV partitions are written back and the modem is reset, then NV550/QMI/mmcli are verified.")
+    out[#out + 1] = "</form>"
+    endcard()
 
     -- QCN 刷入：上传 .qcn → qcn-flash 后台分步执行（校验→解析→写NV→
     -- 写EFS→等EFS同步落盘→复位并校验持久化），每步成功才进入下一步；
     -- 进度由页面下方轮询 cellular_qcn_progress 显示。
-    h3(translate("QCN flash (NV / EFS)"))
-    out[#out + 1] = "<form method=\"post\" action=\"\" enctype=\"multipart/form-data\">"
-        .. "<input type=\"hidden\" name=\"act\" value=\"qcnflash\" />"
-        .. "<div class=\"row\"><label>" .. esc(translate("QCN file")) .. "</label>"
-        .. "<input type=\"file\" name=\"qcn\" accept=\".qcn\" required=\"required\" />"
+    card("QCN flash (NV / EFS)")
+    out[#out + 1] = "<div class=\"alert-message danger\">"
+        .. esc(translate("Flashing a QCN overwrites NV items and EFS files. Back up the NV partitions first; a file taken from another unit can leave the modem without RF calibration."))
         .. "</div>"
-        .. "<div class=\"row\"><label>" .. esc(translate("Keep current LTE band preference")) .. "</label>"
-        .. "<input type=\"checkbox\" name=\"keep_bandpref\" value=\"1\" checked=\"checked\" />"
-        .. "<span class=\"hint\">"
-        .. esc(translate("Do not write NV 6828, so the current band preference (including TDD) is preserved."))
-        .. "</span></div>"
-        .. "<div class=\"row\"><label>" .. esc(translate("Keep current IMEI")) .. "</label>"
-        .. "<input type=\"checkbox\" name=\"keep_imei\" value=\"1\" checked=\"checked\" />"
-        .. "<span class=\"hint\">"
-        .. esc(translate("Do not write NV 550, so the current IMEI is preserved."))
-        .. "</span></div>"
-        .. "<div class=\"row\"><label>" .. esc(translate("EFS scope")) .. "</label>"
-        .. "<select name=\"efs_scope\">"
+    out[#out + 1] = "<form id=\"qcn-form\" method=\"post\" action=\"\""
+        .. " enctype=\"multipart/form-data\">"
+        .. "<input type=\"hidden\" name=\"act\" value=\"qcnflash\" />"
+    vrow(translate("QCN file"), nil, nil,
+        "<input type=\"file\" name=\"qcn\" accept=\".qcn\" required=\"required\" />")
+    vrow(translate("Keep current LTE band preference"), nil, nil,
+        "<label class=\"mmm-nowrap\"><input type=\"checkbox\" name=\"keep_bandpref\""
+        .. " value=\"1\" checked=\"checked\" /></label>",
+        "Do not write NV 6828, so the current band preference (including TDD) is preserved.")
+    vrow(translate("Keep current IMEI"), nil, nil,
+        "<label class=\"mmm-nowrap\"><input type=\"checkbox\" name=\"keep_imei\""
+        .. " value=\"1\" checked=\"checked\" /></label>",
+        "Do not write NV 550, so the current IMEI is preserved.")
+    vrow(translate("EFS scope"), nil, nil,
+        "<select name=\"efs_scope\">"
         .. "<option value=\"all\" selected=\"selected\">"
         .. esc(translate("All EFS files (full QCN)")) .. "</option>"
         .. "<option value=\"rfnv\">"
         .. esc(translate("RF calibration only (/nv/item_files/rfnv)")) .. "</option>"
         .. "<option value=\"none\">" .. esc(translate("NV items only")) .. "</option>"
-        .. "</select></div>"
-        .. "<div class=\"row\"><button type=\"submit\" class=\"btn primary\">"
+        .. "</select>")
+    out[#out + 1] = "<div class=\"cbi-page-actions\">"
+        .. "<button type=\"submit\" class=\"cbi-button cbi-button-negative\">"
         .. esc(translate("Flash QCN")) .. "</button></div>"
-        .. "<span class=\"hint\">"
-        .. esc(translate("Steps: validate -> parse -> write NV -> write EFS -> wait for modem EFS sync -> reset and verify. Each step must succeed before the next starts."))
-        .. "</span></form>"
-
-    out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("QCN flash progress")) .. "</label>"
-        .. "<span id=\"qcn-progress\" class=\"imei-progress\">"
-        .. esc(translate("idle - start a flash to see each step")) .. "</span></div>"
-
+    out[#out + 1] = "</form>"
+    vrow(translate("QCN flash progress"), nil, nil,
+        "<div class=\"mmm-steps\" id=\"qcn-progress-steps\" data-n=\"6\"></div>"
+        .. "<span id=\"qcn-progress\" class=\"mmm-step\">"
+        .. esc(translate("idle - start a flash to see each step")) .. "</span>",
+        "Steps: validate -> parse -> write NV -> write EFS -> wait for modem EFS sync -> reset and verify. Each step must succeed before the next starts.")
+    -- 刷入结束后的结构化摘要（JS 从终态 done: 行解析出各段，填成磁贴）
+    out[#out + 1] = "<div class=\"mmm-tiles\" id=\"qcn-summary\"></div>"
     -- 上次刷入摘要（qcn-flash 成功/失败时写 /root/qcn-last.txt，跨重启保留）
     do
         local f = io.open("/root/qcn-last.txt", "r")
         local last = f and f:read("*l")
         if f then f:close() end
         if last and #last > 0 then
-            out[#out + 1] = "<div class=\"row\"><label>" .. esc(translate("Last QCN flash")) .. "</label>"
-                .. "<span class=\"hint\">" .. esc(last) .. "</span></div>"
+            -- /root/qcn-last.txt 形如
+            -- "2026-12-16 07:15 成功：NV 1270/1294（…）· EFS 1169/1169（…）· 来源 MF32L_CT 20221129"
+            -- 按 " · " 分段。不能用字符类 "[^·]"：Lua 5.1 的 gmatch 按字节
+            -- 匹配，而 "·" 是 0xC2 0xB7 两个字节，会把 "跳" 这类汉字从中间
+            -- 劈开（"跳" = E8 B7 B3，含 0xB7）。这里用明文查找切分。
+            local seg = {}
+            do
+                local rest = last
+                while true do
+                    local p = rest:find("·", 1, true)
+                    if not p then
+                        local s = rest:gsub("^%s+", ""):gsub("%s+$", "")
+                        if #s > 0 then seg[#seg + 1] = s end
+                        break
+                    end
+                    local s = rest:sub(1, p - 1):gsub("^%s+", ""):gsub("%s+$", "")
+                    if #s > 0 then seg[#seg + 1] = s end
+                    rest = rest:sub(p + 2)
+                end
+            end
+            local head = seg[1] or last
+            local fails = tonumber(head:match("失败%s*(%d+)")) or 0
+            local ok = (head:find("成功", 1, true) ~= nil) and fails == 0
+            local t = {
+                "<div class=\"alert-message " .. (ok and "success" or "danger") .. "\">"
+                    .. esc(translate("Last QCN flash")) .. ": " .. esc(head) .. "</div>",
+                "<div class=\"mmm-tiles\">",
+            }
+            for i = 2, #seg do
+                local k, v = seg[i]:match("^(%S+)%s+(.*)$")
+                if k then
+                    t[#t + 1] = "<div class=\"mmm-tile\"><span class=\"mmm-tile-k\">"
+                        .. esc(k) .. "</span><span class=\"mmm-tile-v\">" .. esc(v)
+                        .. "</span></div>"
+                else
+                    t[#t + 1] = "<div class=\"mmm-tile\"><span class=\"mmm-tile-v\">"
+                        .. esc(seg[i]) .. "</span></div>"
+                end
+            end
+            t[#t + 1] = "</div>"
+            out[#out + 1] = table.concat(t)
         end
     end
+    endcard()
 
-    write("<div class=\"mmm-page\">" .. table.concat(out) .. "</div>")
+    write(table.concat(out))
 -%>
 
 <script type="text/javascript">
 //<![CDATA[
 (function() {
+    // 刷入终态行 "done: ✅ … | NV x/y | EFS a/b | 同步 Ns | …" → 磁贴摘要
+    function fillSummary(txt) {
+        var host = document.getElementById("qcn-summary");
+        if (!host) return;
+        var segs = txt.replace(/^done:\s*/, "").split("|");
+        host.innerHTML = "";
+        for (var i = 0; i < segs.length; i++) {
+            var s = segs[i].replace(/^\s+|\s+$/g, "");
+            if (!s) continue;
+            var t = document.createElement("div");
+            t.className = "mmm-tile";
+            var v = document.createElement("span");
+            v.className = "mmm-tile-v";
+            var sp = s.indexOf(" ");
+            if (i > 0 && sp > 0 && sp < 16) {
+                var k = document.createElement("span");
+                k.className = "mmm-tile-k";
+                k.textContent = s.slice(0, sp);
+                t.appendChild(k);
+                v.textContent = s.slice(sp + 1);
+            } else {
+                v.textContent = s;
+            }
+            t.appendChild(v);
+            host.appendChild(t);
+        }
+    }
+
     // 通用进度轮询：每 3s 拉一次文本进度，到终态(done:/error:/busy:)停止。
-    function pollBox(boxId, url, idleText) {
+    function pollSteps(boxId, url, idleText) {
         var box = document.getElementById(boxId);
         if (!box) return;
-        var timer = null;
+        var wrap = document.getElementById(boxId + "-steps");
+        var bars = wrap ? wrap.getElementsByTagName("i") : [];
+        var n = bars.length, timer = null, cur = 0;
+        function paint(done, pos, cls) {
+            for (var i = 0; i < n; i++) {
+                if (i < done) bars[i].className = "ok";
+                else if (i === pos) bars[i].className = cls;
+                else bars[i].className = "";
+            }
+        }
         function poll() {
             var xhr = new XMLHttpRequest();
             xhr.open("GET", url, true);
@@ -452,10 +550,24 @@
                 var txt = (xhr.responseText || "").replace(/^\s+|\s+$/g, "");
                 if (!txt || txt === "idle") {
                     box.textContent = idleText;
+                    paint(0, -1, "");
                     if (timer) { clearInterval(timer); timer = null; }
                     return;
                 }
                 box.textContent = txt;
+                var m = /^step(\d+)(-done|-warn)?:/.exec(txt);
+                if (m) {
+                    var k = parseInt(m[1], 10) - 1;
+                    cur = k;
+                    if (m[2] === "-done") paint(k + 1, -1, "");
+                    else if (m[2] === "-warn") paint(k + 1, k, "warn");
+                    else paint(k, k, "cur");
+                } else if (txt.indexOf("done:") === 0) {
+                    paint(n, -1, "");
+                    if (boxId === "qcn-progress") fillSummary(txt);
+                } else if (txt.indexOf("error:") === 0) {
+                    paint(cur, cur, "err");
+                }
                 if (txt.indexOf("done:") === 0 || txt.indexOf("error:") === 0 ||
                     txt.indexOf("busy:") === 0) {
                     if (timer) { clearInterval(timer); timer = null; }
@@ -466,12 +578,25 @@
         timer = setInterval(poll, 3000);
         poll();
     }
-    pollBox("imei-progress",
+    pollSteps("imei-progress",
             "<%=luci.dispatcher.build_url("admin", "status", "cellular_imei_progress")%>",
             "<%:idle - start a write to see each step%>");
-    pollBox("qcn-progress",
+    pollSteps("qcn-progress",
             "<%=luci.dispatcher.build_url("admin", "status", "cellular_qcn_progress")%>",
             "<%:idle - start a flash to see each step%>");
+    // 危险操作二次确认：QCN 会覆盖 modem 的 NV/EFS，先让用户看清文件和范围。
+    var qf = document.getElementById("qcn-form");
+    if (qf) {
+        qf.addEventListener("submit", function(ev) {
+            var fi = qf.querySelector('input[name="qcn"]');
+            if (!fi || !fi.files || !fi.files.length) return;   // 空文件交给 required
+            var sel = qf.querySelector('select[name="efs_scope"]');
+            var msg = "<%:Flashing the QCN overwrites NV and EFS on the modem. Continue?%>"
+                + "\n\n<%:QCN file%>: " + fi.files[0].name
+                + "\n<%:EFS scope%>: " + (sel ? sel.value : "all");
+            if (!window.confirm(msg)) ev.preventDefault();
+        });
+    }
 })();
 //]]>
 </script>

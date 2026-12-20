@@ -385,3 +385,11 @@ msgstr "上次 QCN 刷入"
 
 msgid "idle - start a flash to see each step"
 msgstr "空闲 —— 开始刷入后可看到每步状态"
+
+msgid "Flashing a QCN overwrites NV items and EFS files. Back up the NV partitions first; a file taken from another unit can leave the modem without RF calibration."
+msgstr ""
+"刷入 QCN 会覆盖 modem 的 NV 项与 EFS 文件。请先备份 NV 分区；使用其他设备导出的文件"
+"可能导致 modem 失去射频校准数据。"
+
+msgid "Flashing the QCN overwrites NV and EFS on the modem. Continue?"
+msgstr "刷入 QCN 会覆盖 modem 上的 NV 与 EFS。确定继续？"
