@@ -393,3 +393,12 @@ msgstr ""
 
 msgid "Flashing the QCN overwrites NV and EFS on the modem. Continue?"
 msgstr "刷入 QCN 会覆盖 modem 上的 NV 与 EFS。确定继续？"
+
+msgid "LTE bands"
+msgstr "LTE 频段"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Only checked bands are allowed; the modem will not camp on unchecked bands."
+msgstr "只有勾选的频段会被允许使用；未勾选的频段 modem 不会驻留。"

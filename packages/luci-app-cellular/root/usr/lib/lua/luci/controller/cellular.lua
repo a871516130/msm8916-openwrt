@@ -805,6 +805,56 @@ function action_status()
 		return
 	end
 
+	-- LTE 频段选择：只接受 supported-bands 里出现过的名字（eutran-1 / utran-1
+	-- / egsm …），再交给 mmcli --set-current-bands 立即生效。这是运行期的
+	-- 允许频段集合，不写 NV 6828，所以 modem 复位后会回到自己的默认值。
+	if act == "bands" then
+		local allowed = {}
+		local sup = tostring(luci.sys.exec("mmcli -m " .. DEVICE
+			.. " --output-keyvalue 2>/dev/null"))
+		for v in sup:gmatch("supported%-bands%.value%[[0-9]+%]%s*:%s*([^%s]+)") do
+			allowed[v] = true
+		end
+		local sel = luci.http.formvalue("band")
+		local want = {}
+		if type(sel) == "table" then
+			want = sel
+		elseif type(sel) == "string" and sel ~= "" then
+			want = { sel }
+		end
+		local bad, clean = nil, {}
+		for _, v in ipairs(want) do
+			v = tostring(v):gsub("%s+", "")
+			if v ~= "" then
+				if allowed[v] then clean[#clean + 1] = v
+				else bad = bad or v end
+			end
+		end
+		local bmsg
+		if bad then
+			bmsg = luci.util.urlencode("频段不受支持: " .. bad)
+		elseif #clean == 0 then
+			bmsg = luci.util.urlencode("请至少选择一个频段")
+		else
+			local list = table.concat(clean, "|")
+			local out = tostring(luci.sys.exec("mmcli -m " .. DEVICE
+				.. " --set-current-bands='" .. list .. "' 2>&1"))
+			if out:find("successfully", 1, true) then
+				luci.sys.exec("uci -q set cellular.bands='" .. list
+					.. "' && uci -q commit cellular")
+				bmsg = luci.util.urlencode("频段已设置: "
+					.. table.concat(clean, ", "))
+			else
+				local e = out:gsub("%s+$", "")
+				bmsg = luci.util.urlencode("设置频段失败: "
+					.. ((e ~= "") and e or "未知错误"))
+			end
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
+			.. "?msg=" .. bmsg)
+		return
+	end
+
 	-- 先读 SIM：collect() 的 QMI 命令（endpoint hangup）会让 modem 短暂丢失
 	-- SIM 路径，故在 QMI 命令之前抓取，配合 get_sim_ident 内的重试更稳。
 	local sim = collect_sim()

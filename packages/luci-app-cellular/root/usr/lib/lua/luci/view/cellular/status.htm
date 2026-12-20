@@ -257,6 +257,34 @@
             if sup and sup ~= "--" then
                 vrow(translate("Supported bands"), sup, true)
             end
+            -- LTE 频段选择：勾选后由 controller 的 act=bands 调
+            -- mmcli --set-current-bands 立即生效。只动运行期的允许频段，
+            -- 不写 NV 6828，所以 modem 复位后会回到 modem 自己的默认集合。
+            local lte = {}
+            if sup then
+                for b in tostring(sup):gmatch("eutran%-(%d+)") do
+                    lte[#lte + 1] = b
+                end
+            end
+            if #lte > 0 then
+                local on = {}
+                for b in tostring(d.current_bands or ""):gmatch("eutran%-(%d+)") do
+                    on[b] = true
+                end
+                local t = { "<form method=\"post\" action=\"\">",
+                            "<input type=\"hidden\" name=\"act\" value=\"bands\" />" }
+                for _, b in ipairs(lte) do
+                    t[#t + 1] = "<label class=\"mmm-nowrap\"><input type=\"checkbox\""
+                        .. " name=\"band\" value=\"eutran-" .. b .. "\""
+                        .. (on[b] and " checked=\"checked\"" or "")
+                        .. " /> B" .. b .. "</label>"
+                end
+                t[#t + 1] = "<button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+                    .. esc(translate("Apply")) .. "</button>"
+                t[#t + 1] = "</form>"
+                vrow(translate("LTE bands"), nil, nil, table.concat(t),
+                    "Only checked bands are allowed; the modem will not camp on unchecked bands.")
+            end
             endcard()
         end
 
