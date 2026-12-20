@@ -416,13 +416,17 @@
         .. "<input type=\"hidden\" name=\"act\" value=\"qcnflash\" />"
     vrow(translate("QCN file"), nil, nil,
         "<input type=\"file\" name=\"qcn\" accept=\".qcn\" required=\"required\" />")
-    vrow(translate("Keep current LTE band preference"), nil, nil,
+    -- 复选框的文字必须紧跟复选框本身（原版如此）。左侧标题留空，避免同一句
+    -- 文案出现两遍；空标题同时让这一行和上方的“QCN 文件”对齐。
+    vrow("", nil, nil,
         "<label class=\"mmm-nowrap\"><input type=\"checkbox\" name=\"keep_bandpref\""
-        .. " value=\"1\" checked=\"checked\" /></label>",
+        .. " value=\"1\" checked=\"checked\" /> "
+        .. esc(translate("Keep current LTE band preference")) .. "</label>",
         "Do not write NV 6828, so the current band preference (including TDD) is preserved.")
-    vrow(translate("Keep current IMEI"), nil, nil,
+    vrow("", nil, nil,
         "<label class=\"mmm-nowrap\"><input type=\"checkbox\" name=\"keep_imei\""
-        .. " value=\"1\" checked=\"checked\" /></label>",
+        .. " value=\"1\" checked=\"checked\" /> "
+        .. esc(translate("Keep current IMEI")) .. "</label>",
         "Do not write NV 550, so the current IMEI is preserved.")
     vrow(translate("EFS scope"), nil, nil,
         "<select name=\"efs_scope\">"
