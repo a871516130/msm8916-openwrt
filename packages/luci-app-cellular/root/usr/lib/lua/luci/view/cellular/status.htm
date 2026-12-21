@@ -285,46 +285,6 @@
                 vrow(translate("LTE bands"), nil, nil, table.concat(t),
                     "Only checked bands are allowed; the modem will not camp on unchecked bands.")
             end
-        -- 可锁小区（只读）：锁小区用的是 EARFCN + PCI 这一对，先把候选列出来，
-        -- 供下一步的“锁小区”按钮对照。邻区不一定带自己的 EARFCN，缺失时用服务小区的。
-        -- qmicli 的小区编号从 0 开始，Cell [0] 就是服务小区；modem 未驻网时它会
-        -- 报 NoNetworkFound，这里用服务小区那几行数据兜底，避免整块消失。
-        local lockrows = {}
-        for _, c in ipairs(cell.cells or {}) do
-            lockrows[#lockrows + 1] = {
-                idx = c.idx,
-                ef = (c.earfcn and c.earfcn ~= "") and c.earfcn or cell.earfcn,
-                pci = c.pci,
-                rsrp = c.rsrp,
-            }
-        end
-        if #lockrows == 0 and (cell.earfcn or cell.serving_cell) then
-            lockrows[1] = { idx = "0", ef = cell.earfcn,
-                            pci = nil, rsrp = cell.sig_rsrp }
-        end
-        if #lockrows > 0 then
-            out[#out + 1] = "<table class=\"table\">"
-                .. "<tr class=\"tr table-titles\">"
-                .. "<th class=\"th\">" .. esc(translate("Cell")) .. "</th>"
-                .. "<th class=\"th\">" .. esc(translate("EARFCN")) .. "</th>"
-                .. "<th class=\"th\">" .. esc(translate("PCI")) .. "</th>"
-                .. "<th class=\"th\">" .. esc(translate("RSRP")) .. "</th></tr>"
-            for _, c in ipairs(lockrows) do
-                local kind = (tostring(c.idx) == "0")
-                    and (" · " .. translate("Serving cell")) or ""
-                out[#out + 1] = "<tr class=\"tr\"><td class=\"td\">"
-                    .. esc("Cell " .. c.idx .. kind) .. "</td>"
-                    .. "<td class=\"td\">" .. esc(T(c.ef)) .. "</td>"
-                    .. "<td class=\"td\">" .. esc(T(c.pci)) .. "</td>"
-                    .. "<td class=\"td\">" .. esc(T(c.rsrp)) .. "</td></tr>"
-            end
-            out[#out + 1] = "</table>"
-            out[#out + 1] = "<div class=\"cbi-value\"><label class=\"cbi-value-title\">"
-                .. esc(translate("Available cells for locking")) .. "</label>"
-                .. "<div class=\"cbi-value-field\"><span class=\"mmm-hint\">"
-                .. esc(translate("A cell lock needs the EARFCN and PCI pair of the target cell."))
-                .. "</span></div></div>"
-        end
             endcard()
         end
 
@@ -373,7 +333,6 @@
             end
             out[#out + 1] = "</table>"
         end
-
         endcard()
     end
 
