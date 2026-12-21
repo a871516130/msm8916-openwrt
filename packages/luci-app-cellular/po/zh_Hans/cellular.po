@@ -402,3 +402,12 @@ msgstr "应用"
 
 msgid "Only checked bands are allowed; the modem will not camp on unchecked bands."
 msgstr "只有勾选的频段会被允许使用；未勾选的频段 modem 不会驻留。"
+
+msgid "Available cells for locking"
+msgstr "可锁小区"
+
+msgid "Serving cell"
+msgstr "服务小区"
+
+msgid "A cell lock needs the EARFCN and PCI pair of the target cell."
+msgstr "锁小区需要目标小区的 EARFCN 与 PCI 这一对值。"
