@@ -45,13 +45,32 @@ def uci(opt, default=''):
     v = r.stdout.strip()
     return v if r.returncode == 0 and v != '' else default
 
+def ims_status():
+    """Ask the modem for its IMS registration state.
+
+    Returns 'registered', 'not-registered', ... or None when no transport
+    answers at all: this firmware replies "Internal" to every qrtr:// node
+    for all QMI services and "InvalidServiceType" to IMSA on
+    /dev/wwan0qmi0, so the state is simply unknowable here.
+    """
+    for dev, proxy in (('qrtr://0', False), ('qrtr://1', False),
+                       ('/dev/wwan0qmi0', True)):
+        cmd = ['qmicli'] + (['-p'] if proxy else []) + \
+              ['-d', dev, '--imsa-get-ims-registration-status']
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        except subprocess.TimeoutExpired:      # the modem is restarting
+            return None
+        for line in r.stdout.splitlines():
+            if 'Status:' in line and "'" in line:
+                return line.split("'")[1]
+    return None
+
 def ims_registered():
-    try:
-        r = subprocess.run(['qmicli', '-d', 'qrtr://0', '--imsa-get-ims-registration-status'],
-                           capture_output=True, text=True, timeout=15)
-    except subprocess.TimeoutExpired:      # the modem is restarting
-        return False
-    return "Status: 'registered'" in r.stdout
+    st = ims_status()
+    if st is None:                             # cannot ask: not an outage
+        return None
+    return st == 'registered'
 
 def modem_path():
     _, out = mm('-L')
@@ -161,7 +180,11 @@ class Server:
             log('modem %s is now %s: restarting' % (self.modem, path))
             sys.exit(1)
         now = time.monotonic()
-        if self.active() or ims_registered():
+        reg = ims_registered()
+        # reg is None: the modem does not answer the IMSA query at all, so
+        # "not registered" cannot be told apart from "we cannot ask".
+        # Restarting every couple of minutes would only churn the PDN.
+        if self.active() or reg or reg is None:
             self.idle_since = now
             if os.path.exists(KICK):
                 os.remove(KICK)

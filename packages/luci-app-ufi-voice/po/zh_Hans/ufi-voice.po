@@ -421,3 +421,9 @@ msgstr "时间"
 
 msgid "State"
 msgstr "状态"
+
+msgid "unavailable"
+msgstr "不可用"
+
+msgid "the modem does not answer the IMS status query"
+msgstr "modem 未提供 IMS 状态查询接口"

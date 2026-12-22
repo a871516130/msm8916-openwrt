@@ -395,16 +395,81 @@ local function collect_signal(has_sim)
 		if #bands > 0 then d.qmi_bands = table.concat(bands, ", ") end
 	end
 
-	-- 连接速率：wds-get-channel-rates（实测需数据连接激活；无连接时
-	-- qmicli 返回 OutOfCall 错误，忽略。单位 kbps，页面换算 Mbps。）
+	-- 连接速率。这颗 modem 的 wds-get-channel-rates 只回 n/a 的实时值
+	-- （Current TX/RX rate: n/a，只有 Max * rate），所以拿不到就退回
+	-- “接口字节计数差分”，即真正测到的吞吐。单位 kbps，页面换算 Mbps。
+	local RATE_CACHE = "/tmp/cell_rates.lua"
+
+	local function read_num(path)
+		local f = io.open(path, "r")
+		if not f then return nil end
+		local v = tonumber(((f:read("*l") or ""):gsub("%s", "")))
+		f:close()
+		return v
+	end
+
+	-- 差分的窗口：两次采样间隔超过 10 分钟就丢弃旧值（避免算出离谱的平均）
+	local function iface_rates(dev)
+		local rx = read_num("/sys/class/net/" .. dev .. "/statistics/rx_bytes")
+		local tx = read_num("/sys/class/net/" .. dev .. "/statistics/tx_bytes")
+		if not rx or not tx then return nil end
+		local now = os.time()
+		local prev
+		local f = io.open(RATE_CACHE, "r")
+		if f then
+			local s = f:read("*a") or ""
+			f:close()
+			local prx, ptx, pts = s:match("rx=(%d+)%s+tx=(%d+)%s+ts=(%d+)")
+			if prx then prev = { rx = tonumber(prx), tx = tonumber(ptx), ts = tonumber(pts) } end
+		end
+		local out
+		if prev and prev.ts and now > prev.ts and now - prev.ts <= 600
+			and rx >= prev.rx and tx >= prev.tx then
+			local dt = now - prev.ts
+			-- bytes/s -> kbps：*8/1000
+			out = {
+				dl = tostring(math.floor((rx - prev.rx) * 8 / dt / 1000 + 0.5)),
+				ul = tostring(math.floor((tx - prev.tx) * 8 / dt / 1000 + 0.5)),
+			}
+		end
+		f = io.open(RATE_CACHE, "w")
+		if f then
+			f:write(("rx=%d tx=%d ts=%d\n"):format(rx, tx, now))
+			f:close()
+		end
+		return out
+	end
+
 	if has_sim then
+		-- 数据口是 wwan0；没有时退回第一个 up 的 wwan*
+		local dev = "wwan0"
+		if not read_num("/sys/class/net/wwan0/statistics/rx_bytes") then
+			local names = run("ls /sys/class/net 2>/dev/null") or ""
+			for n in names:gmatch("[^\n]+") do
+				if n:match("^wwan%d+$") then dev = n break end
+			end
+		end
+		local r = iface_rates(dev)
+		if r then
+			d.rate_dl, d.rate_ul = r.dl, r.ul
+			d.rate_src = "iface"
+		end
+		-- QMI 有实时值时优先（本机一般是 n/a，留着兼容别的固件）
 		local cr = qmicli_retry(
 			"timeout 2 qmicli -p -d /dev/wwan0qmi0 --wds-get-channel-rates 2>/dev/null")
 		if cr and not cr:match("error:") then
-			local dl = cr:match("[Uu]plink:%s*([%d,]+)") or cr:match("[Tt][Xx] rate:%s*([%d,]+)")
-			local ul = cr:match("[Dd]ownlink:%s*([%d,]+)") or cr:match("[Rr][Xx] rate:%s*([%d,]+)")
-			if dl then d.rate_dl = dl:gsub(",", "") end
-			if ul then d.rate_ul = ul:gsub(",", "") end
+			-- 注意方向：TX = 上行(ul)，RX = 下行(dl)。数值可能带 bps 后缀，
+			-- 统一换算成 kbps。
+			local function kbps(v, unit)
+				local n = tonumber(((v or ""):gsub(",", "")))
+				if not n then return nil end
+				if unit == "bps" then n = n / 1000 end
+				return tostring(math.floor(n + 0.5))
+			end
+			local tx, txu = cr:match("[Cc]urrent TX rate:%s*([%d,]+)%s*(bps)")
+			local rx, rxu = cr:match("[Cc]urrent RX rate:%s*([%d,]+)%s*(bps)")
+			if tx then d.rate_ul = kbps(tx, txu) end
+			if rx then d.rate_dl = kbps(rx, rxu) end
 		end
 	end
 

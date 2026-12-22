@@ -253,8 +253,19 @@ return view.extend({
 					]);
 
 				rows.push(field(_('Modem'), modem));
+				/* This modem's firmware does not answer the IMSA query on
+				 * either transport (qrtr:// -> Internal, /dev/wwan0qmi0 ->
+				 * InvalidServiceType), so "unavailable" means "we cannot
+				 * know", not "VoLTE is broken". Show it neutrally instead of
+				 * painting it red. */
 				rows.push(field(_('IMS registration'),
-					(st.ims === 'registered') ? good(st.ims) : bad(st.ims)));
+					(st.ims === 'registered') ? good(st.ims) :
+					(st.ims === 'not-registered') ? bad(st.ims) :
+					E('span', {}, [
+						dim(st.ims || _('unavailable')),
+						' \u2014 ',
+						_('the modem does not answer the IMS status query')
+					])));
 
 				/* The audio services live in the modem's firmware and stop
 				 * answering for good if they ever time out; the kernel logs

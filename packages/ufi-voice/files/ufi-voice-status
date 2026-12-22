@@ -145,11 +145,29 @@ fi
 # --- IMS registration ----------------------------------------------------
 
 ims=unavailable
-if [ -e /dev/wwan0qmi0 ]; then
-	ims=$(timeout 3 qmicli -d qrtr://0 --imsa-get-ims-registration-status 2>/dev/null |
-		awk -F"'" '/Status:/ { print $2; exit }')
-	[ -n "$ims" ] || ims=unknown
-fi
+
+# The IMSA service cannot be reached on this firmware: every qrtr:// node
+# answers "Internal" for all QMI services, and /dev/wwan0qmi0 rejects IMSA
+# with "InvalidServiceType". Still try all transports (another unit or a
+# newer modem firmware may answer), and when none does report "unavailable"
+# so the UI can say "we cannot know" instead of painting a red "unknown".
+ims_query() {
+	for dev in qrtr://0 qrtr://1 /dev/wwan0qmi0; do
+		case "$dev" in
+		/dev/*)
+			out=$(timeout 3 qmicli -p -d "$dev" \
+				--imsa-get-ims-registration-status 2>/dev/null |
+				awk -F"'" '/Status:/ { print $2; exit }') ;;
+		*)
+			out=$(timeout 3 qmicli -d "$dev" \
+				--imsa-get-ims-registration-status 2>/dev/null |
+				awk -F"'" '/Status:/ { print $2; exit }') ;;
+		esac
+		[ -n "$out" ] && { echo "$out"; return 0; }
+	done
+	return 1
+}
+ims=$(ims_query) || ims=unavailable
 
 # --- audio DSP -----------------------------------------------------------
 
