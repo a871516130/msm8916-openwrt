@@ -253,7 +253,9 @@ local FIELDS = {
 	-- 并带重试：QMI 命令的 endpoint hangup 会让 modem 短暂重枚举、丢失 SIM 路径，
 	-- 主 SIM 路径索引也随重枚举变化，故每次重新获取。
 	local function get_sim_ident()
-		for _ = 1, 10 do
+		-- 切卡后 MM 会重建 SIM 对象（SIM/0→SIM/1），读 ICCID/IMSI 需要几秒，
+		-- 这里等够 30 s，避免刚切完卡就判定“无 SIM”。
+		for _ = 1, 30 do
 			local mpath = run("timeout 6 mmcli -m " .. DEVICE .. " 2>/dev/null")
 			local simidx = mpath and mpath:match("SIM%/(%d+)")
 			if simidx then
@@ -271,6 +273,12 @@ local FIELDS = {
 	local iccid, imsi = get_sim_ident()
 	if iccid then d.iccid = iccid end
 	if imsi then d.imsi = imsi end
+	-- 有 SIM 对象但还没读出 ICCID/IMSI = 正在识别（切卡后常见），
+	-- 页面上要和“真的没插卡”区分开。
+	if not iccid and not imsi then
+		local m = run("timeout 6 mmcli -m " .. DEVICE .. " 2>/dev/null")
+		if m and m:match("SIM%/%d+") then d.sim_waiting = true end
+	end
 
 	-- 卡槽信息：逐行解析，跟踪当前 Slot，读取 Card state / UPIN state
 	local slots = {}
@@ -608,7 +616,11 @@ function action_status()
 		local sel = luci.http.formvalue("select")
 		if sel and (sel == "sim" or sel == "esim1" or sel == "esim2") then
 			local out = luci.sys.exec("%s %s 2>&1" % { SIM_TOOL, sel })
-			msg = luci.util.urlencode("切卡: " .. (out:gsub("%s+$", "")))
+			-- 切卡只把 SIM 引脚切到目标卡槽，modem 还持有旧卡的会话：
+			-- 复位一次让它重新读卡，否则 MM 在 SIM/0→SIM/1 重建期间会报无卡。
+			luci.sys.exec("(timeout 20 mmcli -m " .. DEVICE .. " --reset >/dev/null 2>&1) &")
+			msg = luci.util.urlencode("切卡: " .. (out:gsub("%s+$", ""))
+				.. "（modem 正在重新识别，请等 10 秒后刷新）")
 		else
 			msg = luci.util.urlencode("切卡失败: 无效的卡槽")
 		end

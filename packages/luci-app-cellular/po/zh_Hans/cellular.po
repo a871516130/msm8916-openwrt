@@ -402,3 +402,6 @@ msgstr "应用"
 
 msgid "Only checked bands are allowed; the modem will not camp on unchecked bands."
 msgstr "只有勾选的频段会被允许使用；未勾选的频段 modem 不会驻留。"
+
+msgid "The SIM is being identified; refresh in a few seconds."
+msgstr "正在识别 SIM 卡，请过几秒刷新页面。"

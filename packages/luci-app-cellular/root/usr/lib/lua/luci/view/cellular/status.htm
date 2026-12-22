@@ -155,8 +155,10 @@
         end
         if d.nosim then
             out[#out + 1] = "<div class=\"alert-message warning\">"
-                .. esc(translate("No SIM card (physical SIM / eSIM) detected; "
-                    .. "registration and base-station data were skipped."))
+                .. esc(d.sim_waiting
+                    and translate("The SIM is being identified; refresh in a few seconds.")
+                    or translate("No SIM card (physical SIM / eSIM) detected; "
+                        .. "registration and base-station data were skipped."))
                 .. "</div>"
         end
     end
