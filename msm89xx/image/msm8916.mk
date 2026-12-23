@@ -111,8 +111,7 @@ define Device/generic-ufi003-mb-v02
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
 		464xlat kmod-nat46 \
-		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
-		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
 endef
 TARGET_DEVICES += generic-ufi003-mb-v02
 
@@ -175,8 +174,7 @@ define Device/generic-mifib-v12
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
 		464xlat kmod-nat46 \
-		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery \
-		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk luci-app-ufi-voice
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery
 endef
 TARGET_DEVICES += generic-mifib-v12
 
@@ -257,7 +255,7 @@ define Device/generic-jz0145
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
 		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
-		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk qmi-raw
+		qmi-raw
 endef
 TARGET_DEVICES += generic-jz0145
 
@@ -278,8 +276,7 @@ define Device/generic-mifid
 		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
 		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
-		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk \
-		qmi-raw luci-app-ufi-voice
+		qmi-raw
 endef
 TARGET_DEVICES += generic-mifid
 

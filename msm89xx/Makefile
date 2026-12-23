@@ -74,7 +74,7 @@ DEFAULT_PACKAGES += wpa-cli
 # diffconfig, which is how ufi003 silently came to miss
 # luci-app-modem-watchdog; living here they ship on every board (and on any
 # future board) by default.
-DEFAULT_PACKAGES += luci-app-cpu-perf luci-app-modem-watchdog luci-app-sms-manager \
+DEFAULT_PACKAGES += luci-app-cpu-perf luci-app-modem-watchdog \
 	luci-app-update-notify luci-app-usb-gadget luci-app-wifi-sta luci-app-firmware-upgrade \
 	luci-app-clients qmi-raw
 # The LuCI theme this repo maintains (packages/luci-theme-feelgood).  Its

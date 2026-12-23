@@ -1,5 +1,40 @@
 > 📖 **Full build & flashing guide →** <https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference>
 
+## v25.12.6-r11 (2026-12-24) — built from `main`
+
+- 🗑 **The modem-native VoLTE stack is gone.** Every path to operator voice on an
+  `MPSS.DPM.1.0` baseband was measured and each one is closed: the firmware carries the
+  IMS code (`CPDPRATHandlerVoLTE`, `VolteAutoConfig`) but no carrier MCFG ships with it,
+  loading one works (`Total configurations: 0 → 1`) and **activating it crash-loops the
+  modem** (`mcfg_utils.c:186`, recovered only by rewriting `fsg`/`modemst1`/`modemst2`),
+  and the default voice domain cannot be changed from the AP side (`voice_domain_pref`
+  is ignored by the firmware, absent from both the EFS and the MCFG blocks). `ufi-voice`,
+  `luci-app-ufi-voice` and the three kernel patches that wired the q6voice sound card
+  (873 / 875 / 880) are removed, along with `KernelPackage/sound-msm8916-voice` and the
+  now-dead `CONFIG_SND_SOC_QDSP6_Q6VOICE` plumbing. No board ships a voice sound card
+  any more; the DSP voice session simply never had a call to serve.
+
+- 📵 **SMS is removed as well, because neither transport works on this baseband.**
+  NAS/CS is dead twice over: the CS domain is permanently `detached` (LTE-only, no SGs,
+  and no 2G/3G to fall back to), so `mmcli --send` returns `QMI protocol error (47)`
+  and raw `AT+CMGS` returns `+CMS ERROR: 500` even though the message store reports
+  free slots. IMS SMS does work — `SIP/2.0 200 OK over IPsec`, three messages received
+  and one sent with `202 + rp_ack` — but only when the IMS PDN takes the *primary*
+  PDP, which means `ifdown modem` and no internet for as long as it runs; on the
+  secondary netdev the P-CSCF never answers because BAM-DMUX exposes exactly one QMI
+  endpoint. Shipping a SMS page that can only show an empty list and an error toast is
+  worse than not shipping it, so `luci-app-sms-manager` is dropped too.
+
+- 🎧 **The Bluetooth page loses its `Voice (Handsfree)` block.** With `hfp-ag` gone there
+  is nothing to report: the HFP line, the voice-service line and the call-headset line
+  are deleted from the device view and `audio_capability` / `audio` disappear from the
+  rpcd status object. The section is now just `Connected Audio Devices`.
+
+- 📦 **Smaller images.** 167 package files leave the tree, and no board pulls the voice
+  module, `alsa-utils` or the two LuCI apps any more. Historical notes on the voice
+  experiments stay in `Docs/UFI003_VOICE.md` and `Docs/IMS_VOLTE.md` as a record of what
+  was tried, including the PDC crash that makes the DPM.1.0 path a dead end.
+
 ## v25.12.6-r10 (2026-11-24) — built from `main`
 
 - 🆕 **New board: HM-MIFIB-V18** (`mifid`) — a battery MiFi with a 1.8" ST7735R LCD on SPI5,
