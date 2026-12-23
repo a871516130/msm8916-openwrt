@@ -8,6 +8,7 @@ November 2026). Two boards were worked on:
 | --- | --- | --- | --- |
 | UFI003 MB V02 | `MPSS.DPM.2.0.2.c1-00178` | WTR4905 | **Works**: IMS registered, MO/MT VoLTE calls, call waiting, audio to a BT headset and SIP phones |
 | a compatible modem profile (HiMI) | `MPSS.DPM.1.0.c7-00193` | WTR1605 | **Not working**: IMS stack present, never asks for the IMS PDN |
+| mf32lt | `MF32L_CT 20221129` | WTR1605 | **Not working**: IMS stack present; PDC activation crash-loops the modem (see 6.1) |
 
 The rest of the call stack (audio, Bluetooth, Asterisk) is in
 [UFI003_VOICE.md](UFI003_VOICE.md); the watchdog interplay is in
@@ -26,7 +27,8 @@ Short version:
 - On a DPM.1.0 modem (a compatible modem profile and other WTR1605 sticks) there is no
   matching IMS configuration; donor MBNs from DPM.2.0.2 crash it. Treat
   DPM.1.0 sticks as "no VoLTE" until someone finds what gates the PDN
-  request.
+  request; on mf32lt even loading and activating a config through the PDC
+  crash-loops the modem (see 6.1).
 
 ## 1. Architecture
 
@@ -233,6 +235,56 @@ A profile or EFS item from another device should not be copied blindly: check
 that it matches the modem firmware and intended service, and preserve a
 recoverable backup before making device-local changes.
 
+### 6.1 Measured: PDC activation crashes a DPM.1.0 modem
+
+Tested on mf32lt (`MF32L_CT 20221129  1  [Sep 09 2015 10:00:00]`, WTR1605,
+DPM.1.0 generation) with a CHN-UNICOM SIM. On this generation the PDC route is
+not "activation stays pending", it is fatal:
+
+- `--pdc-list-configs=software` reports `Total configurations: 0`. The EFS has
+  only the four bookkeeping items (`mcfg_autoselect_by_uim` = 05,
+  `mcfg_def_config_hw_version`, `mcfg_def_config_sw_version`,
+  `mcfg_last_autoselect_iccid`); there is no `mcfg_sw/` tree and no `.mbn`.
+- Loading the repository's own generic config does work, and is the first time
+  a configuration ever appears:
+
+  ```
+  file: /usr/share/qcom-carrier-autocfg/mcfg/generic/common/row/gen_3gpp/mcfg_sw.mbn
+  size: 24772 B   sha1: 8ba00efd8d33cdb19e930d194d71df567064abc9
+  qmicli -p -d /dev/wwan0qmi0 --pdc-load-config=<file>   # 256 B x 97 chunks
+
+  Total configurations: 1
+    Description: Gen_3GPP   Type: software   Size: 24772
+    Status: Inactive       Version: 0x2010809
+    ID: 8B:A0:0E:FD:8D:33:CD:B1:9E:93:0D:19:4D:71:DF:56:70:64:AB:C9
+  ```
+
+  The ID equals the file SHA-1, so the PDC really received the whole file. (The
+  256-byte chunking needs `002-qmicli-pdc-chunk-256.patch` in the libqmi
+  package; the default chunk size is larger than this modem accepts.)
+- Activation kills the modem. `--pdc-activate-config=software,<id>` answers
+  `Successfully requested config activation`, the QMI endpoint drops, and the
+  modem restarts into a crash loop:
+
+  ```
+  qcom-q6v5-mss 4080000.remoteproc: fatal error received: mcfg_utils.c:186:
+  ```
+
+  Each cycle keeps QMI up for under a second, so the activation cannot be
+  undone in place: every `--pdc-deactivate-config` attempt fails with
+  `endpoint hangup` or `No such file or directory`.
+- Recovery: `echo stop > /sys/class/remoteproc/remoteproc0/state`, restore
+  `fsg`/`modemst1`/`modemst2` raw images to `mmcblk0p2`/`p4`/`p5`, `sync`,
+  reboot. Verify the md5 of the three partitions against the backup. Afterwards
+  `Total configurations` is back to 0 and the modem registers normally.
+
+Implication: on DPM.1.0 firmware the MCFG path is broken at the activation
+step itself, so no MBN helps - not a carrier MBN, not the generic ROW config,
+and not an edit of `voice_domain_pref` (that item does not exist in any MCFG
+we could inspect either; the default lives in modem code). This is the concrete
+form of "donor MBNs from DPM.2.0.2 crash it" above. What remains is AP-side
+IMS/SIP over the data bearer, a public SIP trunk, or no VoLTE.
+
 ## 7. Safety and privacy
 
 - **Back up EFS before writes**: `modemst1`, `modemst2` (and `fsg`) as raw
@@ -252,6 +304,9 @@ recoverable backup before making device-local changes.
 
 - postmarketOS OpenIMSD (`81voltd`, `qcom-imsd`): https://www.openimsd.de/pages/architecture.html
 - MCFG MBN format: fenrir-naru/mbn_utils
+- MCFG parsing/packing and per-carrier MBN collections (including
+  `china/cu/commerci/volte`): https://github.com/sbaresearch/mbn-mcfg-tools,
+  https://github.com/JohnBel/QualcommMBNs
 - ASUS MSM8916 VoLTE MBNs: TheMuppets `proprietary_vendor_asus`,
   `8916_volte_modem/modem_pr/mcfg/configs/mcfg_sw/`
 - This repo: `packages/ufi-voice` (`imsdcm`, `volte-setup`, `10-report-down`),
