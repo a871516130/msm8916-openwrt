@@ -1,0 +1,25 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-mf32lt.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf32lt.dts
+@@ -312,3 +312,22 @@
+ &wcnss_iris {
+ 	compatible = "qcom,wcn3620";
+ };
++
++/*
++ * Headless GPU test: the Adreno 306 only gets a DRM render node once the
++ * display subsystem (mdss) registers as DRM master. MF32LT has no panel, so
++ * bind a dummy DSI panel (auo,b080uan01, 4 lanes, RGB888) to let mdss/dsi
++ * probe and expose /dev/dri/renderD128 for the freedreno userspace stack.
++ */
++&mdss {
++	status = "okay";
++};
++
++&mdss_dsi0 {
++	status = "okay";
++
++	panel@0 {
++		compatible = "auo,b080uan01";
++		reg = <0>;
++	};
++};
