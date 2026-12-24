@@ -1,0 +1,22 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-mf32lt.dts	2026-12-24 23:29:38.096093029 +0800
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf32lt.dts	2026-12-24 23:29:38.099093029 +0800
+@@ -342,3 +342,19 @@
+ 	data-lanes = <0 1 2 3>;
+ 	remote-endpoint = <&panel_in>;
+ };
++
++/*
++ * The GPU OPP table ships without voltages, so devfreq cooling cannot build
++ * its power model and the GPU never registers as a cooling device.  msm_gpu
++ * only enables the GPU regulators and never calls regulator_set_voltage(), so
++ * these values are used for the static power model only.
++ */
++&gpu_opp_table {
++	opp-400000000 {
++		opp-microvolt = <1050000>;	/* VDD_GFX */
++	};
++
++	opp-19200000 {
++		opp-microvolt = <900000>;
++	};
++};
