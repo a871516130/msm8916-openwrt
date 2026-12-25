@@ -2,6 +2,7 @@
 <h2 name="content"><%:GPU 渲染测试%></h2>
 
 <div class="cbi-section">
+	<h3><%:静态帧（JPEG）%></h3>
 	<div class="cbi-section-node">
 		<div class="cbi-value">
 			<label class="cbi-value-title" for="gpu-res"><%:分辨率%></label>
@@ -12,13 +13,8 @@
 					<option value="1280x720">1280 × 720</option>
 					<option value="1920x1080">1920 × 1080</option>
 				</select>
-			</div>
-		</div>
-		<div class="cbi-value">
-			<label class="cbi-value-title" for="gpu-q"><%:JPEG 质量%></label>
-			<div class="cbi-value-field">
-				<input id="gpu-q" class="cbi-input-text" style="width:6em" value="80" />
-				<span class="cbi-value-description"><%:范围 30 – 95%></span>
+				<span class="cbi-value-description"><%:JPEG 质量%></span>
+				<input id="gpu-q" class="cbi-input-text" style="width:5em" value="80" />
 			</div>
 		</div>
 		<div class="cbi-value">
@@ -33,19 +29,52 @@
 			<label class="cbi-value-title"><%:渲染器%></label>
 			<div class="cbi-value-field"><code id="gpu-info">—</code></div>
 		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"></label>
+			<div class="cbi-value-field">
+				<img id="gpu-img" alt="GPU frame"
+				     style="max-width:100%;border-radius:6px;background:#111;display:block" />
+				<p class="cbi-value-description" id="gpu-stat">—</p>
+			</div>
+		</div>
 	</div>
 </div>
 
 <div class="cbi-section">
+	<h3><%:硬件编码视频（H.264 / MSE）%></h3>
 	<div class="cbi-section-node">
-		<img id="gpu-img" alt="GPU frame"
-		     style="max-width:100%;border-radius:6px;background:#111;display:block" />
-		<p class="cbi-value-description" id="gpu-stat">—</p>
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="vid-res"><%:分辨率%></label>
+			<div class="cbi-value-field">
+				<select id="vid-res" class="cbi-input-select">
+					<option value="640x480" selected>640 × 480</option>
+					<option value="1280x720">1280 × 720</option>
+				</select>
+				<span class="cbi-value-description"><%:帧率%></span>
+				<input id="vid-fps" class="cbi-input-text" style="width:4em" value="15" />
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:操作%></label>
+			<div class="cbi-value-field">
+				<button class="cbi-button cbi-button-apply" id="vid-start"><%:开始播放%></button>
+				<button class="cbi-button" id="vid-stop"><%:停止%></button>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"></label>
+			<div class="cbi-value-field">
+				<video id="vid" muted autoplay playsinline
+				       style="max-width:100%;border-radius:6px;background:#111;display:block"></video>
+				<p class="cbi-value-description" id="vid-stat">—</p>
+			</div>
+		</div>
 	</div>
 </div>
 
 <script type="text/javascript">
 (function() {
+	/* ---------------- JPEG ---------------- */
 	var img  = document.getElementById('gpu-img');
 	var info = document.getElementById('gpu-info');
 	var stat = document.getElementById('gpu-stat');
@@ -64,9 +93,7 @@
 				? '<%:动画运行中，关闭页面即停止%>'
 				: '<%:单帧%> ' + (Date.now() - t0) + ' ms';
 		};
-		img.onerror = function() {
-			stat.textContent = '<%:渲染失败%>';
-		};
+		img.onerror = function() { stat.textContent = '<%:渲染失败%>'; };
 		img.src = params(frames);
 	}
 
@@ -84,6 +111,124 @@
 		.catch(function() { info.textContent = '—'; });
 
 	load(1);
+
+	/* ---------------- MSE video ---------------- */
+	var video = document.getElementById('vid');
+	var vstat = document.getElementById('vid-stat');
+	var ms = null, sb = null, queue = [], leftover = new Uint8Array(0);
+	var pendingMoof = null, running = false, gotFrames = 0;
+
+	function codecFromAvcC(b, off) {
+		return 'avc1.' + [b[off + 1], b[off + 2], b[off + 3]].map(function(c) {
+			return ('0' + c.toString(16)).slice(-2);
+		}).join('');
+	}
+
+	function pump() {
+		if (!sb || sb.updating || !queue.length) return;
+		try {
+			sb.appendBuffer(queue.shift());
+		} catch (e) {
+			vstat.textContent = 'append: ' + e.message;
+		}
+	}
+
+	function onBox(type, box) {
+		if (type === 'ftyp' || type === 'moov') {
+			if (!ms) {
+				var idx = -1, codec = 'avc1.42E01E';
+				for (var k = 0; k + 4 < box.length; k++) {
+					if (box[k] === 0x61 && box[k+1] === 0x76 &&
+					    box[k+2] === 0x63 && box[k+3] === 0x43) { idx = k; break; }
+				}
+				if (idx >= 0) codec = codecFromAvcC(box, idx + 4);
+				vstat.textContent = 'codec ' + codec + ' · 连接中…';
+				ms = new MediaSource();
+				video.src = URL.createObjectURL(ms);
+				ms.addEventListener('sourceopen', function() {
+					try {
+						sb = ms.addSourceBuffer('video/mp4; codecs="' + codec + '"');
+						sb.addEventListener('updateend', pump);
+					} catch (e) {
+						vstat.textContent = 'MSE: ' + e.message;
+						return;
+					}
+					pump();
+				});
+			}
+			queue.push(box);
+			pump();
+			return;
+		}
+		if (type === 'moof') { pendingMoof = box; return; }
+		if (type === 'mdat') {
+			if (pendingMoof) { queue.push(pendingMoof); pendingMoof = null; }
+			queue.push(box);
+			gotFrames++;
+			pump();
+			vstat.textContent = '<%:已接收%> ' + gotFrames + ' <%:帧%> · <%:缓冲%> ' + queue.length;
+		}
+	}
+
+	function feed(chunk) {
+		var merged = new Uint8Array(leftover.length + chunk.length);
+		merged.set(leftover, 0);
+		merged.set(chunk, leftover.length);
+		var off = 0;
+		while (merged.length - off >= 8) {
+			var size = ((merged[off] << 24) | (merged[off+1] << 16) |
+				    (merged[off+2] << 8) | merged[off+3]) >>> 0;
+			if (size < 8 || merged.length - off < size) break;
+			onBox(String.fromCharCode(merged[off+4], merged[off+5],
+						  merged[off+6], merged[off+7]),
+			      merged.slice(off, off + size));
+			off += size;
+		}
+		leftover = merged.slice(off);
+	}
+
+	function stopVideo() {
+		running = false;
+		queue = [];
+		pendingMoof = null;
+		leftover = new Uint8Array(0);
+		if (ms) { try { video.pause(); } catch (e) {} }
+		video.removeAttribute('src');
+		try { video.load(); } catch (e) {}
+		ms = null;
+		sb = null;
+	}
+
+	document.getElementById('vid-start').onclick = function() {
+		stopVideo();
+		running = true;
+		gotFrames = 0;
+		var res = document.getElementById('vid-res').value.split('x');
+		var fps = parseInt(document.getElementById('vid-fps').value, 10) || 15;
+		var url = '/cgi-bin/gpu-stream?w=' + res[0] + '&h=' + res[1] +
+			  '&fps=' + fps + '&frames=300&t=' + Date.now();
+		vstat.textContent = '<%:连接中…%>';
+		fetch(url).then(function(r) {
+			if (!r.body) { vstat.textContent = '<%:浏览器不支持流式读取%>'; return; }
+			var rd = r.body.getReader();
+			(function step() {
+				rd.read().then(function(res) {
+					if (res.done || !running) return;
+					feed(res.value);
+					step();
+				}).catch(function(e) {
+					if (running) vstat.textContent = 'stream: ' + e;
+				});
+			})();
+		}).catch(function(e) { vstat.textContent = 'fetch: ' + e; });
+		return false;
+	};
+
+	document.getElementById('vid-stop').onclick = function() {
+		stopVideo();
+		vstat.textContent = '<%:已停止%>';
+		return false;
+	};
 })();
 </script>
 

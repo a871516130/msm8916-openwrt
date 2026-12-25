@@ -48,3 +48,37 @@ Three things had to be established the hard way:
 
 Verified layout check (GPU wrote, CPU only read back to confirm):
 `Y[0]=64, Y[mid]=64, UV[0]=128, UV[1]=192` for clear values Y=64 U=128 V=192.
+
+## gpu-stream.c — full pipeline: render -> encode -> fMP4 (verified 2026-12-25)
+
+`gpu-stream out.fmp4|- [W] [H] [fps] [frames] [bitrate]` renders the test card
+through three GPU passes into the encoder's NV12 buffer, has venus encode it,
+and muxes the result as fragmented MP4 so a browser can play it via MSE.
+
+```
+pass 1  scene       -> RGBA texture
+pass 2  sample RGBA -> Y  plane  (R8   view, BT.601 limited range)
+pass 3  2x2 average -> UV plane  (GR88 view)
+        then the same dmabuf goes to /dev/video1 with V4L2_MEMORY_DMABUF
+```
+
+Measured (test card, every frame an IDR):
+
+| resolution | fps | KB/frame | max fps |
+|---|---|---|---|
+| 640x480 | 15 | 18.6 | ~26 |
+| 1280x720 | 15 | 31.3 | ~14 |
+
+Three more things that had to be discovered:
+
+1. **The raw buffer must be DQBUF'd too.**  Queueing the same dmabuf again
+   without first dequeuing it from the OUTPUT queue fails with `EINVAL`; the
+   first frame works, the second never does.
+2. **Output buffers need increasing timestamps.**  With `timestamp = 0` on every
+   buffer venus produced exactly one frame and then went quiet.
+3. **venus always writes level 1.0 into the SPS.**  A browser rejects
+   `avc1.64000a` for anything above QCIF, so the muxer rewrites the level byte
+   from the real macroblock count (640x480 -> 0x1e, 720p -> 0x1f).
+
+The only CPU work on data is scanning the bitstream for start codes to build
+the AVCC sample and pull out SPS/PPS — a few KB per frame, no pixels.

@@ -33,6 +33,7 @@ endef
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	$(CP) ./src/. $(PKG_BUILD_DIR)/
+	$(CP) ./tools/gpu-stream.c $(PKG_BUILD_DIR)/
 endef
 
 define Build/Configure
@@ -43,13 +44,19 @@ define Build/Compile
 		-I$(STAGING_DIR)/usr/include \
 		-o $(PKG_BUILD_DIR)/gpu-jpeg $(PKG_BUILD_DIR)/gpu-jpeg.c \
 		$(TARGET_LDFLAGS) -lEGL -lgbm -lGLESv2 -ljpeg -lm
+	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) \
+		-I$(STAGING_DIR)/usr/include -I$(STAGING_DIR)/usr/include/libdrm \
+		-o $(PKG_BUILD_DIR)/gpu-stream $(PKG_BUILD_DIR)/gpu-stream.c \
+		$(TARGET_LDFLAGS) -lEGL -lgbm -lGLESv2 -ldrm -lm
 endef
 
 define Package/gpu-render/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/gpu-jpeg $(1)/usr/bin/gpu-jpeg
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/gpu-stream $(1)/usr/bin/gpu-stream
 	$(INSTALL_DIR) $(1)/www/cgi-bin
 	$(INSTALL_BIN) ./files/gpu-jpeg.cgi $(1)/www/cgi-bin/gpu-jpeg
+	$(INSTALL_BIN) ./files/gpu-stream.cgi $(1)/www/cgi-bin/gpu-stream
 endef
 
 $(eval $(call BuildPackage,gpu-render))
