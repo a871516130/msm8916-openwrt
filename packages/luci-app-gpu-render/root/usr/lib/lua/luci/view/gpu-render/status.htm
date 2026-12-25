@@ -64,7 +64,7 @@
 		<div class="cbi-value">
 			<label class="cbi-value-title"></label>
 			<div class="cbi-value-field">
-				<video id="vid" muted autoplay playsinline controls
+				<img id="vid" alt="MJPEG stream"
 				       style="max-width:100%;border-radius:6px;background:#111;display:block"></video>
 				<p class="cbi-value-description" id="vid-stat">—</p>
 			</div>
@@ -112,153 +112,38 @@
 
 	load(1);
 
-	/* ---------------- video ---------------- */
-	var video = document.getElementById('vid');
+	/* ---------------- MJPEG player ----------------
+	 * Safari refuses our venus H.264 (VideoToolbox -12909), so the web
+	 * player uses the multipart JPEG stream instead: <img> handles
+	 * multipart/x-mixed-replace natively in every browser.
+	 */
+	var img = document.getElementById('vid');
 	var vstat = document.getElementById('vid-stat');
-	var running = false, ms = null, sb = null, queue = [], leftover = new Uint8Array(0);
-	var pendingMoof = null, gotFrames = 0, mode = 'direct', ticker = null, fallback = null;
+	var ticker = null, t0 = 0;
 
 	function say(s) { vstat.textContent = s; }
 
-	function status() {
-		return 't=' + video.currentTime.toFixed(1) + 's  readyState=' + video.readyState +
-		       '  ' + video.videoWidth + '×' + video.videoHeight +
-		       (mode === 'mse' ? '  frames=' + gotFrames : '');
-	}
-
 	function stopVideo() {
-		running = false;
-		if (fallback) { clearTimeout(fallback); fallback = null; }
 		if (ticker) { clearInterval(ticker); ticker = null; }
-		queue = [];
-		pendingMoof = null;
-		leftover = new Uint8Array(0);
-		try { video.pause(); } catch (e) {}
-		video.removeAttribute('src');
-		try { video.load(); } catch (e) {}
-		ms = null;
-		sb = null;
-		gotFrames = 0;
-	}
-
-	function codecFromAvcC(b, off) {
-		return 'avc1.' + [b[off + 1], b[off + 2], b[off + 3]].map(function(c) {
-			return ('0' + c.toString(16)).slice(-2);
-		}).join('');
-	}
-
-	function pump() {
-		if (!sb || sb.updating || !queue.length) return;
-		try {
-			sb.appendBuffer(queue.shift());
-		} catch (e) {
-			say('<%:追加失败%>: ' + e.message);
-		}
-	}
-
-	function onBox(type, box) {
-		if (type === 'ftyp' || type === 'moov') {
-			if (!ms) {
-				var idx = -1, codec = 'avc1.42E01E';
-				for (var k = 0; k + 4 < box.length; k++) {
-					if (box[k] === 0x61 && box[k + 1] === 0x76 &&
-					    box[k + 2] === 0x63 && box[k + 3] === 0x43) { idx = k; break; }
-				}
-				if (idx >= 0) codec = codecFromAvcC(box, idx + 4);
-				say('<%:MSE%> ' + codec + ' · ' + (window.MediaSource &&
-				    MediaSource.isTypeSupported('video/mp4; codecs="' + codec + '"') ?
-				    '<%:支持%>' : '<%:不支持该编码%>'));
-				ms = new MediaSource();
-				video.src = URL.createObjectURL(ms);
-				ms.addEventListener('sourceopen', function() {
-					try {
-						sb = ms.addSourceBuffer('video/mp4; codecs="' + codec + '"');
-						sb.addEventListener('updateend', pump);
-					} catch (e) {
-						say('addSourceBuffer: ' + e.message);
-						return;
-					}
-					pump();
-				});
-			}
-			queue.push(box);
-			pump();
-			return;
-		}
-		if (type === 'moof') { pendingMoof = box; return; }
-		if (type === 'mdat') {
-			if (pendingMoof) { queue.push(pendingMoof); pendingMoof = null; }
-			queue.push(box);
-			gotFrames++;
-			pump();
-		}
-	}
-
-	function feed(chunk) {
-		var merged = new Uint8Array(leftover.length + chunk.length);
-		merged.set(leftover, 0);
-		merged.set(chunk, leftover.length);
-		var off = 0;
-		while (merged.length - off >= 8) {
-			var size = ((merged[off] << 24) | (merged[off + 1] << 16) |
-				    (merged[off + 2] << 8) | merged[off + 3]) >>> 0;
-			if (size < 8 || merged.length - off < size) break;
-			onBox(String.fromCharCode(merged[off + 4], merged[off + 5],
-						  merged[off + 6], merged[off + 7]),
-			      merged.slice(off, off + size));
-			off += size;
-		}
-		leftover = merged.slice(off);
-	}
-
-	function startMSE(url) {
-		mode = 'mse';
-		video.removeAttribute('src');
-		try { video.load(); } catch (e) {}
-		fetch(url).then(function(r) {
-			if (!r.body) { say('<%:浏览器不支持流式读取%>'); return; }
-			var rd = r.body.getReader();
-			(function step() {
-				rd.read().then(function(res) {
-					if (res.done || !running) return;
-					feed(res.value);
-					step();
-				}).catch(function(e) { if (running) say('stream: ' + e); });
-			})();
-		}).catch(function(e) { say('fetch: ' + e); });
+		img.removeAttribute('src');
 	}
 
 	function start() {
 		stopVideo();
-		running = true;
 		var res = document.getElementById('vid-res').value.split('x');
 		var fps = parseInt(document.getElementById('vid-fps').value, 10) || 15;
-		var url = '/cgi-bin/gpu-stream?w=' + res[0] + '&h=' + res[1] +
-			  '&fps=' + fps + '&frames=300&t=' + Date.now();
-
-		/* straight <video src>: the init segment comes first, so the browser
-		 * can play the fragmented MP4 progressively without MSE */
-		mode = 'direct';
-		say('<%:直连模式%> · <%:连接中…%>');
-		video.src = url;
-		var p = video.play();
-		if (p && p.catch) p.catch(function(e) { say('play: ' + e.message); });
-		video.addEventListener('error', function() {
-			var e = video.error;
-			if (e) say('<%:播放错误%> code=' + e.code);
-		});
-
+		var q = 70;
+		t0 = Date.now();
+		say('<%:连接中…%>');
+		/* the CGI paces frames itself; frames=N caps the run */
+		img.src = '/cgi-bin/gpu-jpeg?w=' + res[0] + '&h=' + res[1] +
+			  '&q=' + q + '&frames=' + Math.min(fps * 20, 120) +
+			  '&t=' + Date.now();
 		ticker = setInterval(function() {
-			if (!running) return;
-			if (mode === 'mse') { say('<%:MSE%> · ' + status()); return; }
-			say('<%:直连%> · ' + status());
-		}, 500);
-
-		/* nothing decoded after 4 s -> let the JS parser feed MSE instead */
-		fallback = setTimeout(function() {
-			if (!running || video.videoWidth > 0) return;
-			startMSE(url);
-		}, 4000);
+			if (!img.complete && img.naturalWidth > 0)
+				say('<%:MJPEG%> ' + img.naturalWidth + '×' + img.naturalHeight +
+				    '  ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s');
+		}, 1000);
 		return false;
 	}
 
@@ -269,6 +154,7 @@
 		return false;
 	};
 })();
+
 </script>
 
 <%+footer%>
