@@ -399,6 +399,37 @@ So the four `china/cu/csfb/*/commerci/mcfg_sw.mbn` entries can be replaced with
 this file and the UIM autoselect will hand a 46001 SIM a VoLTE profile. That
 only helps once the firmware side (6.2) is up.
 
+### 6.5 UFI003 firmware on an M8916 stick: boots, exposes IMS, then self-resets
+
+With an eSIM present (`46001`, USIM ready, registration denied because the
+eSIM is not provisioned) the UFI003 firmware plus the UFI003 modem partition
+behaves like this on the mf32lt stick:
+
+| step | result |
+| --- | --- |
+| QMI device | appears (`/dev/wwan0qmi0`), `Revision: UFI003_CT 20211210` |
+| operating mode | `offline`; `--dms-set-operating-mode=online` -> `DeviceNotReady` |
+| `--imsa-*` | `InvalidServiceType` (no EFS items yet) |
+| `--pdc-list-configs=platform` | 0 - the `modem_pr` tree in `mmcblk0p3` is never read |
+| after writing the four EFS items (6.1) | `--imsa-get-ims-registration-status` stops returning `InvalidServiceType` and answers `not-registered`; `--imsa-get-ims-services-status` lists SMS, Voice, Video Telephony, UE to TAS and Video Share (all `unavailable`) |
+| `--pdc-load-config` with the Unicom MBN | succeeds (`Description: VoLTE-CU`, 45 956 B); `--pdc-activate-config` answers success and stays `Pending`, also across a reboot |
+
+So the DPM.2.0.2 IMS stack is present and is gated by EFS, not by MCFG.
+The blocker is that the modem never comes online. It is in a reset loop:
+
+```
+qcom-q6v5-mss 4080000.remoteproc: fatal error received: sys_m.c:603:
+THIS IS INTENTIONAL RESET, NO RAMDUMP EXPECTED, smp2p write ret =
+```
+
+one reset every 20-60 s. Stopping the userspace watchdogs
+(`modem-bearer-watchdog`, `cellular-data`, `mmcli -M`), removing the four EFS
+items, or putting the stock modem partition back does not stop it. With the
+stock firmware and stock partition the same stick has zero resets and runs
+online, so this is the DPM.2.0.2 image resetting itself on this hardware, and
+there is no ramdump to look at. Restoring stock (p3 + `/lib/firmware`) is the
+only recovery.
+
 ## 7. Safety and privacy
 
 - **Back up EFS before writes**: `modemst1`, `modemst2` (and `fsg`) as raw
