@@ -289,7 +289,7 @@ static size_t box_moov(unsigned char *b, size_t cap, const struct track_info *t)
 	w32(&w, 0); w32(&w, 0);
 	w32(&w, 1);
 	w32(&w, 0);
-	w32(&w, 0); w32(&w, 0);
+	w32(&w, 0); w32(&w, 0); w32(&w, 0);
 	w16(&w, 0); w16(&w, 0);
 	w16(&w, 0); w16(&w, 0);
 	w32(&w, 0x00010000); w32(&w, 0); w32(&w, 0);
@@ -369,6 +369,19 @@ static size_t box_moov(unsigned char *b, size_t cap, const struct track_info *t)
 			w8(&w, 1);
 			w16(&w, (unsigned)t->pps_len);
 			wmem(&w, t->pps, (size_t)t->pps_len);
+			/* High profile records must carry the chroma/bit-depth
+			 * extension.  Without it Apple's decoder reads the SPS
+			 * bytes as those fields and rejects the stream with
+			 * VideoToolbox -12909 (bad data). */
+			{
+				unsigned pr = t->sps[1];
+				if (pr == 100 || pr == 110 || pr == 122 || pr == 144) {
+					w8(&w, 0xFC | 1);	/* chroma_format_idc = 4:2:0 */
+					w8(&w, 0xF8 | 0);	/* bit_depth_luma_minus8 */
+					w8(&w, 0xF8 | 0);	/* bit_depth_chroma_minus8 */
+					w8(&w, 0);		/* numOfSequenceParameterSetExt */
+				}
+			}
 			box_end(&w, avcC);
 		}
 		box_end(&w, avc1);
@@ -400,8 +413,32 @@ static size_t box_moov(unsigned char *b, size_t cap, const struct track_info *t)
 	return w.len;
 }
 
+/* Walk the length-prefixed NALs of one encoded frame and report whether it
+ * carries an IDR slice (or the SPS that always precedes one). */
+static int frame_is_idr(const unsigned char *p, unsigned len)
+{
+	unsigned off = 0;
+
+	while (off + 4 <= len) {
+		unsigned n = ((unsigned)p[off] << 24) | ((unsigned)p[off + 1] << 16) |
+			     ((unsigned)p[off + 2] << 8) | p[off + 3];
+		int t;
+
+		if (n == 0 || off + 4 + n > len)
+			break;
+		t = p[off + 4] & 0x1f;
+		if (t == 5 || t == 7)
+			return 1;
+		if (t == 1)
+			return 0;
+		off += 4 + n;
+	}
+	return 0;
+}
+
 static size_t box_moof(unsigned char *b, size_t cap, unsigned seq,
-		       unsigned long long dts, unsigned dur, unsigned size)
+		       unsigned long long dts, unsigned dur, unsigned size,
+		       int is_idr)
 {
 	struct bw w = { b, cap, 0, 0 };
 	size_t moof = box_begin(&w, "moof");
@@ -430,7 +467,9 @@ static size_t box_moof(unsigned char *b, size_t cap, unsigned seq,
 		w32(&w, 0);
 		w32(&w, dur);
 		w32(&w, size);
-		w32(&w, 0x02000000);	/* sample_depends_on = 2 (I frame) */
+		/* I frames are self-contained sync samples; P frames depend on
+		 * the previous frame and must not be flagged as sync. */
+		w32(&w, is_idr ? 0x02000000 : 0x01010000);
 		box_end(&w, sub);
 		box_end(&w, traf);
 		box_end(&w, moof);
@@ -606,10 +645,14 @@ int main(int argc, char **argv)
 		if (xioctl(venus_fd, VIDIOC_S_EXT_CTRLS, &ecs) < 0)
 			fprintf(stderr, "  (bitrate rejected: %s)\n", strerror(errno));
 
-		ec[0].id = V4L2_CID_MPEG_VIDEO_H264_ENTROPY_MODE;
-		ec[0].value = 0;	/* CAVLC: cheaper than CABAC */
+		ec[0].id = V4L2_CID_MPEG_VIDEO_H264_PROFILE;
+		ec[0].value = V4L2_MPEG_VIDEO_H264_PROFILE_BASELINE;
 		if (xioctl(venus_fd, VIDIOC_S_EXT_CTRLS, &ecs) < 0)
-			fprintf(stderr, "  (entropy rejected: %s)\n", strerror(errno));
+			fprintf(stderr, "  (profile rejected: %s)\n", strerror(errno));
+		ec[0].id = V4L2_CID_MPEG_VIDEO_H264_LEVEL;
+		ec[0].value = V4L2_MPEG_VIDEO_H264_LEVEL_3_0;
+		if (xioctl(venus_fd, VIDIOC_S_EXT_CTRLS, &ecs) < 0)
+			fprintf(stderr, "  (level rejected: %s)\n", strerror(errno));
 	}
 
 	/* Two GPU-owned NV12 buffers: one being encoded, one being drawn. */
@@ -922,7 +965,8 @@ int main(int argc, char **argv)
 				{
 					size_t mlen = box_moof(moof, sizeof(moof), seq++,
 							       (unsigned long long)fi * dur,
-							       (unsigned)dur, (unsigned)avlen);
+							       (unsigned)dur, (unsigned)avlen,
+							       frame_is_idr(avcc, avlen));
 					fwrite(moof, 1, mlen, f);
 					write_mdat(f, avcc, avlen);
 					nframes++;
