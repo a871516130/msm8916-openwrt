@@ -339,6 +339,28 @@ Current state on MSM8916:
 | PDC + carrier MBN | activation never commits, crash-loops (6.1) |
 | CSFB to 2G/3G | the networks here are LTE only |
 
+A second round shows the firmware itself is fine on this SoC. With the UFI003
+modem partition (which carries the `modem_pr` MCFG tree) written to
+`mmcblk0p3` **and** the UFI003 shards in `/lib/firmware`, the modem boots far
+enough to answer AT:
+
+```
+ATI -> Manufacturer: QUALCOMM INCORPORATED   Model: 4094
+       Revision: UFI003_CT 20211210  1  [Nov 04 2016 02:00:00]
+       SVN: 01   IMEI: ...
+AT+CREG? -> ERROR
+AT+CSQ?  -> ERROR
+AT+CPIN? -> +CME ERROR: SIM not inserted
+```
+
+So the firmware is MSM8916-compatible; the `M8936` in the build ID is a build
+configuration name, not the SoC. But the NAS never comes up: `/dev/wwan0qmi0`
+is never created and ModemManager reports no modem. That run had **no SIM**,
+and `mcfg_autoselect_by_uim` is 05 (select by UIM), so the MCFG selection has
+no IMSI to key on. This combination has to be retried with a SIM in the slot;
+without one the experiment cannot distinguish "wrong tree" from "nothing to
+select".
+
 ### 6.3 What the carrier configuration tree actually contains
 
 The UFI003 MB V02 EDL package carries the full `modem_pr/mcfg/configs/mcfg_sw`
@@ -357,6 +379,25 @@ By string count, `cu/csfb/ss/commerci` has no `voice_domain_pref`,
 and no `MMTEL`; `cmcc/csfb/dsds/volte_co` has all of them. So with a
 CHN-UNICOM SIM this tree offers no VoLTE configuration at all, whatever modem
 generation is running; the combination that works is the China Mobile one.
+
+### 6.4 A China Unicom VoLTE profile exists outside this tree
+
+`sbaresearch/mbn-mcfg-tools` mirrors Google Pixel MBN dumps. Under
+`mbn/Google_MBN/20191005/…SDM670/mcfg_sw/generic/China/CU/Commercial/VoLTE/mcfg_sw.mbn`
+there is a genuine China Unicom VoLTE profile, 45 956 B:
+
+| check | result |
+| --- | --- |
+| format | ELF (normal MBN container) |
+| `voice_domain_pref` | present |
+| `IMS_enable` / `ims_operation_mode` | present |
+| `qp_ims_reg_config` | present |
+| APN string | `3gnet` |
+| `46001` / `46000` | none - selection is by directory, not by PLMN inside the file |
+
+So the four `china/cu/csfb/*/commerci/mcfg_sw.mbn` entries can be replaced with
+this file and the UIM autoselect will hand a 46001 SIM a VoLTE profile. That
+only helps once the firmware side (6.2) is up.
 
 ## 7. Safety and privacy
 
