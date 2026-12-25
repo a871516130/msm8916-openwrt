@@ -534,12 +534,12 @@ int main(int argc, char **argv)
 	struct v4l2_buffer cq[MAXBUF];
 	struct v4l2_plane cqp[MAXBUF][VIDEO_MAX_PLANES];
 	int cq_n = 0, i, rc = 1;
-	int venus_fd = -1, drm_fd = -1, dmabuf_fd = -1;
+	int venus_fd = -1, drm_fd = -1, dmabuf_fd[2] = { -1, -1 };
 	int pitch = 0, frame_size = 0, bo_pitch = 0, bo_size = 0;
 	struct gbm_device *gbm = NULL;
-	struct gbm_bo *bo = NULL;
+	struct gbm_bo *bo[2] = { NULL, NULL };
 	EGLDisplay dpy = EGL_NO_DISPLAY;
-	GLuint fbo_y = 0, fbo_uv = 0;
+	GLuint fbo_y[2] = { 0, 0 }, fbo_uv[2] = { 0, 0 };
 	GLuint p_y = 0, p_uv = 0, vbo = 0;
 	FILE *f = NULL;
 	unsigned char *raw = NULL, *avcc = NULL;
@@ -612,23 +612,31 @@ int main(int argc, char **argv)
 			fprintf(stderr, "  (entropy rejected: %s)\n", strerror(errno));
 	}
 
-	/* GPU-owned NV12 buffer */
+	/* Two GPU-owned NV12 buffers: one being encoded, one being drawn. */
 	{
 		int bo_h = (frame_size + pitch - 1) / pitch;
+		int slot;
+
 		drm_fd = open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC);
 		if (drm_fd < 0) { fprintf(stderr, "open render node\n"); goto out; }
 		gbm = gbm_create_device(drm_fd);
 		if (!gbm) { fprintf(stderr, "gbm_create_device\n"); goto out; }
-		bo = gbm_bo_create(gbm, pitch, bo_h, GBM_FORMAT_R8,
-				   GBM_BO_USE_LINEAR | GBM_BO_USE_RENDERING);
-		if (!bo) { fprintf(stderr, "gbm_bo_create\n"); goto out; }
-		bo_pitch = (int)gbm_bo_get_stride(bo);
-		bo_size = (int)(gbm_bo_get_stride(bo) * gbm_bo_get_height(bo));
-		dmabuf_fd = gbm_bo_get_fd(bo);
-		if (bo_pitch != pitch || bo_size < frame_size) {
-			fprintf(stderr, "stride mismatch: bo=%d venus=%d size=%d/%d\n",
-				bo_pitch, pitch, bo_size, frame_size);
-			goto out;
+
+		for (slot = 0; slot < 2; slot++) {
+			int sp, ss;
+
+			bo[slot] = gbm_bo_create(gbm, pitch, bo_h, GBM_FORMAT_R8,
+						 GBM_BO_USE_LINEAR | GBM_BO_USE_RENDERING);
+			if (!bo[slot]) { fprintf(stderr, "gbm_bo_create\n"); goto out; }
+			sp = (int)gbm_bo_get_stride(bo[slot]);
+			ss = (int)(gbm_bo_get_stride(bo[slot]) * gbm_bo_get_height(bo[slot]));
+			dmabuf_fd[slot] = gbm_bo_get_fd(bo[slot]);
+			if (slot == 0) { bo_pitch = sp; bo_size = ss; }
+			if (sp != pitch || ss < frame_size) {
+				fprintf(stderr, "stride mismatch: bo=%d venus=%d size=%d/%d\n",
+					sp, pitch, ss, frame_size);
+				goto out;
+			}
 		}
 	}
 
@@ -645,8 +653,9 @@ int main(int argc, char **argv)
 			{ DRM_FORMAT_R8, 0, "Y" },
 			{ DRM_FORMAT_GR88, 1, "UV" },
 		};
-		int k;
+		int k, slot;
 
+		for (slot = 0; slot < 2; slot++)
 		for (k = 0; k < 2; k++) {
 			int vw = views[k].is_uv ? W / 2 : W;
 			int vh = views[k].is_uv ? H / 2 : H;
@@ -655,7 +664,7 @@ int main(int argc, char **argv)
 				EGL_WIDTH, vw,
 				EGL_HEIGHT, vh,
 				EGL_LINUX_DRM_FOURCC_EXT, views[k].fourcc,
-				EGL_DMA_BUF_PLANE0_FD_EXT, dmabuf_fd,
+				EGL_DMA_BUF_PLANE0_FD_EXT, dmabuf_fd[slot],
 				EGL_DMA_BUF_PLANE0_OFFSET_EXT, off,
 				EGL_DMA_BUF_PLANE0_PITCH_EXT, bo_pitch,
 				EGL_NONE
@@ -678,7 +687,7 @@ int main(int argc, char **argv)
 				fprintf(stderr, "FBO %s incomplete\n", views[k].name);
 				goto out;
 			}
-			if (views[k].is_uv) fbo_uv = fbo; else fbo_y = fbo;
+			if (views[k].is_uv) fbo_uv[slot] = fbo; else fbo_y[slot] = fbo;
 		}
 	}
 
@@ -698,7 +707,7 @@ int main(int argc, char **argv)
 
 	/* venus queues */
 	memset(&rb, 0, sizeof(rb));
-	rb.count = 1;
+	rb.count = 2;
 	rb.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
 	rb.memory = V4L2_MEMORY_DMABUF;
 	if (xioctl(venus_fd, VIDIOC_REQBUFS, &rb) < 0) {
@@ -754,13 +763,18 @@ int main(int argc, char **argv)
 	}
 	if (!f) { fprintf(stderr, "fopen %s\n", out_path); goto out; }
 
-	for (i = 0; i < frames; i++) {
+	/* Two buffers so the encoder works on frame N-1 while the GPU draws
+	 * frame N.  Without the overlap the two stages simply add up. */
+	for (i = 0; i < frames + 1; i++) {
+		int slot = i & 1;
+		int render_this = (i < frames);
 		double t0 = now_ms();
 
+		if (render_this) {
 		double tp0 = now_ms();
 
 		/* luma at full resolution, straight into the NV12 buffer */
-		glBindFramebuffer(GL_FRAMEBUFFER, fbo_y);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo_y[slot]);
 		glViewport(0, 0, W, H);
 		glUseProgram(p_y);
 		glBindBuffer(GL_ARRAY_BUFFER, vbo);
@@ -770,7 +784,7 @@ int main(int argc, char **argv)
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
 		/* chroma at half resolution; the scene is evaluated again there */
-		glBindFramebuffer(GL_FRAMEBUFFER, fbo_uv);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo_uv[slot]);
 		glViewport(0, 0, W / 2, H / 2);
 		glUseProgram(p_uv);
 		glBindBuffer(GL_ARRAY_BUFFER, vbo);
@@ -791,15 +805,14 @@ int main(int argc, char **argv)
 			xioctl(venus_fd, VIDIOC_S_CTRL, &c);
 		}
 
-		double te0 = now_ms();
 		memset(&ob, 0, sizeof(ob));
 		memset(oplanes, 0, sizeof(oplanes));
 		ob.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
 		ob.memory = V4L2_MEMORY_DMABUF;
-		ob.index = 0;
+		ob.index = (unsigned)slot;
 		ob.length = 1;
 		ob.m.planes = oplanes;
-		oplanes[0].m.fd = dmabuf_fd;
+		oplanes[0].m.fd = dmabuf_fd[slot];
 		oplanes[0].bytesused = (unsigned int)frame_size;
 		oplanes[0].length = (unsigned int)frame_size;
 		ob.timestamp.tv_sec = i / (fps > 0 ? fps : 15);
@@ -818,6 +831,12 @@ int main(int argc, char **argv)
 			}
 			streamed = 1;
 		}
+		}
+
+		/* collect the frame queued one iteration ago */
+		if (i >= 1) {
+			int fi = i - 1;
+			double te0 = now_ms();
 
 		/* wait for the coded frame */
 		{
@@ -829,7 +848,7 @@ int main(int argc, char **argv)
 			FD_ZERO(&fds);
 			FD_SET(venus_fd, &fds);
 			if (select(venus_fd + 1, &fds, NULL, NULL, &tv) <= 0) {
-				fprintf(stderr, "select timeout at frame %d\n", i);
+				fprintf(stderr, "select timeout at frame %d\n", fi);
 				break;
 			}
 			memset(&cb, 0, sizeof(cb));
@@ -872,11 +891,11 @@ int main(int argc, char **argv)
 				size_t avlen = 0;
 				if (annexb_to_avcc(dst, dst_len, avcc, (size_t)4 << 20, &avlen,
 						   sps, &sps_len, pps, &pps_len) < 0) {
-					fprintf(stderr, "frame %d: no slice data\n", i);
+					fprintf(stderr, "frame %d: no slice data\n", fi);
 					continue;
 				}
 				if (!wrote && (!sps_len || !pps_len)) {
-					fprintf(stderr, "frame %d: first frame has no SPS/PPS\n", i);
+					fprintf(stderr, "frame %d: first frame has no SPS/PPS\n", fi);
 					continue;
 				}
 				if (!wrote) {
@@ -902,7 +921,7 @@ int main(int argc, char **argv)
 				}
 				{
 					size_t mlen = box_moof(moof, sizeof(moof), seq++,
-							       (unsigned long long)i * dur,
+							       (unsigned long long)fi * dur,
 							       (unsigned)dur, (unsigned)avlen);
 					fwrite(moof, 1, mlen, f);
 					write_mdat(f, avcc, avlen);
@@ -912,7 +931,9 @@ int main(int argc, char **argv)
 			}
 		}
 
-		{
+		}
+
+		if (render_this) {
 			double spent = now_ms() - t0;
 			double budget = 1000.0 / (fps > 0 ? fps : 15);
 			if (spent < budget) usleep((useconds_t)((budget - spent) * 1000.0));
@@ -950,7 +971,8 @@ out:
 	free(raw);
 	free(avcc);
 	if (venus_fd >= 0) close(venus_fd);
-	if (dmabuf_fd >= 0) close(dmabuf_fd);
+	if (dmabuf_fd[0] >= 0) close(dmabuf_fd[0]);
+	if (dmabuf_fd[1] >= 0) close(dmabuf_fd[1]);
 	if (dpy != EGL_NO_DISPLAY) eglTerminate(dpy);
 	if (gbm) gbm_device_destroy(gbm);
 	if (drm_fd >= 0) close(drm_fd);
