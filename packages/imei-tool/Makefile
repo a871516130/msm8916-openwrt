@@ -30,17 +30,20 @@ endef
 
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
-	$(CP) $(CURDIR)/src/imei-tool.c $(PKG_BUILD_DIR)/
+	$(CP) $(CURDIR)/src/imei-tool.c $(CURDIR)/src/nvitem.c $(PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) -Os -o $(PKG_BUILD_DIR)/imei-tool \
 		$(PKG_BUILD_DIR)/imei-tool.c
+	$(TARGET_CC) $(TARGET_CFLAGS) -Os -o $(PKG_BUILD_DIR)/nvitem \
+		$(PKG_BUILD_DIR)/nvitem.c
 endef
 
 define Package/imei-tool/install
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/imei-tool $(1)/usr/sbin/imei-tool
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/nvitem $(1)/usr/sbin/nvitem
 endef
 
 $(eval $(call BuildPackage,imei-tool))
