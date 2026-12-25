@@ -6,7 +6,7 @@ November 2026). Two boards were worked on:
 
 | Board | Modem build | RF | Result |
 | --- | --- | --- | --- |
-| UFI003 MB V02 (MSM8936) | `MPSS.DPM.2.0.2.c1-00178` | WTR4905 | **Works**: IMS registered, MO/MT VoLTE calls, call waiting, audio to a BT headset and SIP phones. The firmware is an M8936 build and does not boot on an M8916 stick (6.2) |
+| UFI003 MB V02 | `MPSS.DPM.2.0.2.c1-00178` | WTR4905 | **Works**: IMS registered, MO/MT VoLTE calls, call waiting, audio to a BT headset and SIP phones. Section 6.2 covers what happens when only its `/lib/firmware` is swapped onto an mf32lt |
 | a compatible modem profile (HiMI) | `MPSS.DPM.1.0.c7-00193` | WTR1605 | **Not working**: IMS stack present, never asks for the IMS PDN |
 | mf32lt | `MF32L_CT 20221129` | WTR1605 | **Not working**: IMS stack present; PDC activation crash-loops the modem (see 6.1) |
 
@@ -23,9 +23,9 @@ Short version:
   open the DSP's VoLTE voice session for audio.
 - VoLTE needs a modem whose **MCFG carrier configuration has the IMS
   items**. On a DPM.2.0.2 modem (UFI003) the `a compatible modem profile` MCFG from the modem
-  partition has them; five EFS items on top are enough. That firmware is an
-  M8936 build: the recipe has only ever run on MSM8936 hardware, and the
-  DPM.2.0.2 images we have do not boot on an M8916 stick (6.2).
+  partition has them; five EFS items on top are enough. Moving the DPM.2.0.2
+  firmware onto an mf32lt needs its `modem_pr` tree as well, which lives in the
+  modem partition, not in `/lib/firmware` (6.2).
 - On a DPM.1.0 modem (a compatible modem profile and other WTR1605 sticks) there is no
   matching IMS configuration; donor MBNs from DPM.2.0.2 crash it. Treat
   DPM.1.0 sticks as "no VoLTE" until someone finds what gates the PDN
@@ -287,47 +287,54 @@ we could inspect either; the default lives in modem code). This is the concrete
 form of "donor MBNs from DPM.2.0.2 crash it" above. What remains is AP-side
 IMS/SIP over the data bearer, a public SIP trunk, or no VoLTE.
 
-### 6.2 Firmware is built per SoC: there is no M8916 DPM.2.0.2
+### 6.2 Firmware generations, and why a swapped set did not boot
 
-The build ID inside `modem.b17`/`modem.b18` names the SoC the firmware was
-compiled for, and that is the first thing to check before swapping firmware:
+All of these sticks are MSM8916. The `M8936` that appears in the build ID is
+the Qualcomm build configuration name, not the hardware; it does not tell you
+whether a set will run. What matters is the shard layout: every set below
+ships the same 21 shards (`b00-b06, b08, b09, b12-b18, b21-b23, b25, b26`)
+with an 8284-byte `modem.mdt` and a 230 272-byte `mba.mbn`.
 
-| Firmware set | Build ID | SoC | Boots on mf32lt |
-| --- | --- | --- | --- |
-| openstick-mf32, -ufi003, -ufi001b/c, -w001, -wf2, -qrzl903 | `MPSS.DPM.2.0.2.c1-00178-M8936FAAAANUZM-1_20161104_023832` | M8936 | no |
-| dragonboard | `MPSS.DPM.2.0.2.c1.23-...-M8936FAAAANUZM` | M8936 | no |
-| wt86047 / wt88047 | `MPSS.DPM.1.0.1.c1-00126-M8936FAAAANUZM` | M8936 | no |
-| mf32lt (stock) | `MPSS.DPM.1.0.C7-00193-M8916EAAAANVZM-1_20150909_103440` | M8916 | yes |
-| openstick-mf601, -jz02v10, -ufi103s | `MPSS.DPM.1.0.c7-00193-M8916EAAAANVZM` | M8916 | yes |
-| openstick-sp970 / v10 / v11 | `MPSS.DPM.1.0.c7-00145-M8916EAAAANVZM` | M8916 | yes |
-| openstick-uz801 | `MPSS.DPM.1.0.r6-00002-M8916EAAAANVZM` | M8916 | yes |
+| Firmware set | Build ID | Modem generation |
+| --- | --- | --- |
+| openstick-mf32, -ufi003, -ufi001b/c, -w001, -wf2, -qrzl903 | `MPSS.DPM.2.0.2.c1-00178-M8936FAAAANUZM-1_20161104_023832` | DPM.2.0.2 |
+| dragonboard | `MPSS.DPM.2.0.2.c1.23-...-M8936FAAAANUZM` | DPM.2.0.2 |
+| mf32lt (stock) | `MPSS.DPM.1.0.C7-00193-M8916EAAAANVZM-1_20150909_103440` | DPM.1.0 |
+| openstick-mf601, -jz02v10, -ufi103s | `MPSS.DPM.1.0.c7-00193-M8916EAAAANVZM` | DPM.1.0 |
+| openstick-sp970 / v10 / v11 | `MPSS.DPM.1.0.c7-00145-M8916EAAAANVZM` | DPM.1.0 |
+| openstick-uz801 | `MPSS.DPM.1.0.r6-00002-M8916EAAAANVZM` | DPM.1.0 |
+| wt86047 / wt88047 | `MPSS.DPM.1.0.1.c1-00126-M8936FAAAANUZM` | DPM.1.0 |
 
-Every DPM.2.0.2 image in the tree is an M8936 build. Loading one on mf32lt
-(the UFI003 set from the MB V02 EDL package: `modem.b00..b26` + `modem.mdt` +
-`mba.mbn` into `/lib/firmware`, after `echo stop > .../remoteproc0/state`)
-gets as far as
+Swapping only `/lib/firmware` (the UFI003 DPM.2.0.2 set, `echo stop > .../remoteproc0/state`
+first) is enough to change the reported revision — `UFI003_CT 20211210  1  [Nov 04 2016]` —
+but the modem does not come up:
 
 ```
 qcom-q6v5-mss 4080000.remoteproc: Booting fw image mba.mbn, size 234176
 qcom-q6v5-mss 4080000.remoteproc: MBA booted without debug policy, loading mpss
+--dms-get-operating-mode   -> offline
+--dms-set-operating-mode=online -> QMI protocol error (52): 'DeviceNotReady'
+--imsa-*                   -> InvalidServiceType
 ```
 
-and then the MPSS never comes up: `--dms-get-operating-mode` stays `offline`,
-`--dms-set-operating-mode=online` answers `DeviceNotReady`, and `--imsa-*`
-still answers `InvalidServiceType`. The reported revision does change
-(`UFI003_CT 20211210  1  [Nov 04 2016]`), which is how a mismatched flash can
-look successful. It also rewrites EFS: signal dropped from 100 % to 7-10 % and
-the modem sat in `searching` until `fsg`/`modemst1`/`modemst2` were restored
-from backup. The M8916 DPM.1.0 sets do boot (mf601 → `UFI103_CT 20211210`,
-uz801 → `UZ801_V01R01B04`) but have no `imsa` service either, so they cannot
-bring VoLTE up.
+The shard set was complete and matched the layout above, so the load itself is
+not the problem. The likely cause is that a DPM.2.0.2 modem also expects **its
+own `modem_pr/mcfg` tree**, which lives inside the modem partition (the FAT16
+`modem.bin`, `image/` + `modem_pr/`), and only `/lib/firmware` was replaced.
+That tree is not in `/lib/firmware` and Linux does not load it; writing a
+different FAT16 image to `mmcblk0p3` alone changes nothing either. Both halves
+have to come from the same package, and that combination has not been tried
+yet.
 
-So the recipe in section 2 is an MSM8936 recipe. On MSM8916 the DPM.2.0.2
-generation is not available to us, and all four routes are closed:
+Either way the swap is destructive: it rewrote EFS, dropped the signal from
+100 % to 7-10 %, and left the modem `searching` until `fsg`/`modemst1`/`modemst2`
+were restored from backup.
 
-| Route | State on MSM8916 |
+Current state on MSM8916:
+
+| Route | State |
 | --- | --- |
-| DPM.2.0.2 firmware | no M8916 build in any set we have |
+| DPM.2.0.2 firmware | boots only as far as `DeviceNotReady`; untested with a matching `modem_pr` tree |
 | IMS on the DPM.1.0 modem | no `imsa`/`ims` QMI service (`InvalidServiceType`) |
 | PDC + carrier MBN | activation never commits, crash-loops (6.1) |
 | CSFB to 2G/3G | the networks here are LTE only |
@@ -347,9 +354,9 @@ knowing before planning a VoLTE attempt:
 
 By string count, `cu/csfb/ss/commerci` has no `voice_domain_pref`,
 `IMS_enable`, `ims_operation_mode`, `ims_hybrid_enable`, `qp_ims_reg_config`
-and no `MMTEL`; `cmcc/csfb/dsds/volte_co` has all of them. So even on an
-MSM8936 stick a CHN-UNICOM SIM has no VoLTE configuration in this tree; the
-combination that works is the China Mobile one.
+and no `MMTEL`; `cmcc/csfb/dsds/volte_co` has all of them. So with a
+CHN-UNICOM SIM this tree offers no VoLTE configuration at all, whatever modem
+generation is running; the combination that works is the China Mobile one.
 
 ## 7. Safety and privacy
 
