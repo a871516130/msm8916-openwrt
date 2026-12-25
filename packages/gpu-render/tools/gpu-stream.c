@@ -101,55 +101,55 @@ static const char *VS =
 	"varying vec2 vuv;\n"
 	"void main() { vuv = pos * 0.5 + 0.5; gl_Position = vec4(pos, 0.0, 1.0); }\n";
 
-static const char *FS_SCENE =
+/* The scene is evaluated twice (once at full res for luma, once at half res
+ * for chroma) instead of rendering to an RGBA texture and sampling it.  That
+ * removes one full-resolution pass. */
+#define SCENE_BODY \
+	"vec3 scene(vec2 uv) {\n" \
+	"  vec3 c = mix(vec3(0.04, 0.07, 0.14), vec3(0.16, 0.30, 0.55), uv.y);\n" \
+	"  float s = step(0.5, fract((uv.x + uv.y) * 10.0 + phase));\n" \
+	"  c = mix(c, mix(vec3(0.10), vec3(0.85), s), step(0.78, uv.y));\n" \
+	"  float k = floor(uv.x * 8.0);\n" \
+	"  vec3 bars = vec3(0.0);\n" \
+	"  bars += vec3(1.0, 1.0, 1.0) * (1.0 - step(0.5, k));\n" \
+	"  bars += vec3(1.0, 1.0, 0.0) * (step(0.5, k) - step(1.5, k));\n" \
+	"  bars += vec3(0.0, 1.0, 1.0) * (step(1.5, k) - step(2.5, k));\n" \
+	"  bars += vec3(0.0, 1.0, 0.0) * (step(2.5, k) - step(3.5, k));\n" \
+	"  bars += vec3(1.0, 0.0, 1.0) * (step(3.5, k) - step(4.5, k));\n" \
+	"  bars += vec3(1.0, 0.0, 0.0) * (step(4.5, k) - step(5.5, k));\n" \
+	"  bars += vec3(0.0, 0.0, 1.0) * (step(5.5, k) - step(6.5, k));\n" \
+	"  c = mix(c, bars, 1.0 - step(0.22, uv.y));\n" \
+	"  vec2 d = uv - vec2(0.5, 0.5);\n" \
+	"  float r = length(d);\n" \
+	"  vec3 dc = vec3(0.15 + 0.85 * (1.0 - r / 0.20)) * vec3(1.0, 0.85, 0.55);\n" \
+	"  c = mix(c, dc, 1.0 - step(0.20, r));\n" \
+	"  float a2 = phase * 2.0;\n" \
+	"  vec2 dir = vec2(cos(a2), sin(a2));\n" \
+	"  float along = dot(d, dir);\n" \
+	"  float across = abs(d.x * dir.y - d.y * dir.x);\n" \
+	"  float hand = (1.0 - step(0.005, across)) * step(0.0, along) * step(along, 0.17);\n" \
+	"  c = mix(c, vec3(0.95), hand * step(0.03, r));\n" \
+	"  return c;\n" \
+	"}\n"
+
+static const char *FS_SCENE_Y =
 	"precision mediump float;\n"
-	"uniform vec2 res;\n"
 	"uniform float phase;\n"
 	"varying vec2 vuv;\n"
+	SCENE_BODY
 	"void main() {\n"
-	"  vec2 uv = vuv;\n"
-	"  vec3 c = mix(vec3(0.04, 0.07, 0.14), vec3(0.16, 0.30, 0.55), uv.y);\n"
-	"  float s = step(0.5, fract((uv.x + uv.y) * 10.0 + phase));\n"
-	"  c = mix(c, mix(vec3(0.10), vec3(0.85), s), step(0.78, uv.y));\n"
-	"  float k = floor(uv.x * 8.0);\n"
-	"  vec3 bars = vec3(0.0);\n"
-	"  bars += vec3(1.0, 1.0, 1.0) * (1.0 - step(0.5, k));\n"
-	"  bars += vec3(1.0, 1.0, 0.0) * (step(0.5, k) - step(1.5, k));\n"
-	"  bars += vec3(0.0, 1.0, 1.0) * (step(1.5, k) - step(2.5, k));\n"
-	"  bars += vec3(0.0, 1.0, 0.0) * (step(2.5, k) - step(3.5, k));\n"
-	"  bars += vec3(1.0, 0.0, 1.0) * (step(3.5, k) - step(4.5, k));\n"
-	"  bars += vec3(1.0, 0.0, 0.0) * (step(4.5, k) - step(5.5, k));\n"
-	"  bars += vec3(0.0, 0.0, 1.0) * (step(5.5, k) - step(6.5, k));\n"
-	"  c = mix(c, bars, 1.0 - step(0.22, uv.y));\n"
-	"  vec2 d = uv - vec2(0.5, 0.5);\n"
-	"  float r = length(d);\n"
-	"  vec3 dc = vec3(0.15 + 0.85 * (1.0 - r / 0.20)) * vec3(1.0, 0.85, 0.55);\n"
-	"  c = mix(c, dc, 1.0 - step(0.20, r));\n"
-	"  float ang = atan(d.y, d.x) + phase * 2.0;\n"
-	"  float hand = 1.0 - step(0.006, abs(r * sin(ang * 0.5)));\n"
-	"  c = mix(c, vec3(0.95), hand * step(0.03, r) * step(r, 0.18));\n"
-	"  gl_FragColor = vec4(c, 1.0);\n"
-	"}\n";
-
-/* RGBA -> luma, BT.601 limited range (what venus advertises) */
-static const char *FS_Y =
-	"precision mediump float;\n"
-	"uniform sampler2D tex;\n"
-	"varying vec2 vuv;\n"
-	"void main() {\n"
-	"  vec3 c = texture2D(tex, vuv).rgb;\n"
+	"  vec3 c = scene(vuv);\n"
 	"  float y = 16.0/255.0 + 0.257*c.r + 0.504*c.g + 0.098*c.b;\n"
 	"  gl_FragColor = vec4(y, 0.0, 0.0, 1.0);\n"
 	"}\n";
 
-/* RGBA -> chroma; hardware bilinear on the half-res pass averages 2x2.
- * GR88 stores R in byte 0 and G in byte 1, which is exactly NV12's U,V. */
-static const char *FS_UV =
+static const char *FS_SCENE_UV =
 	"precision mediump float;\n"
-	"uniform sampler2D tex;\n"
+	"uniform float phase;\n"
 	"varying vec2 vuv;\n"
+	SCENE_BODY
 	"void main() {\n"
-	"  vec3 c = texture2D(tex, vuv).rgb;\n"
+	"  vec3 c = scene(vuv);\n"
 	"  float u = 128.0/255.0 - 0.148*c.r - 0.291*c.g + 0.439*c.b;\n"
 	"  float v = 128.0/255.0 + 0.439*c.r - 0.368*c.g - 0.071*c.b;\n"
 	"  gl_FragColor = vec4(u, v, 0.0, 1.0);\n"
@@ -512,7 +512,7 @@ static int annexb_to_avcc(const unsigned char *in, size_t inlen,
 		}
 	}
 	*outlen = o;
-	return (seen_sps && seen_pps && o > 0) ? 0 : -1;
+	return o > 0 ? 0 : -1;
 }
 
 /* ------------------------------------------------------------------ main  */
@@ -539,8 +539,8 @@ int main(int argc, char **argv)
 	struct gbm_device *gbm = NULL;
 	struct gbm_bo *bo = NULL;
 	EGLDisplay dpy = EGL_NO_DISPLAY;
-	GLuint fbo_rgba = 0, tex_rgba = 0, fbo_y = 0, fbo_uv = 0;
-	GLuint p_scene = 0, p_y = 0, p_uv = 0, vbo = 0;
+	GLuint fbo_y = 0, fbo_uv = 0;
+	GLuint p_y = 0, p_uv = 0, vbo = 0;
 	FILE *f = NULL;
 	unsigned char *raw = NULL, *avcc = NULL;
 	unsigned char sps[256], pps[256];
@@ -554,6 +554,7 @@ int main(int argc, char **argv)
 	int wrote = 0, nframes = 0;
 	int streamed = 0;
 	double t_start = now_ms();
+	double acc[5] = {0,0,0,0,0}; /* scene, y, uv, encode, mux */
 
 	setvbuf(stdout, NULL, _IONBF, 0);
 	memset(&ti, 0, sizeof(ti));
@@ -604,6 +605,11 @@ int main(int argc, char **argv)
 		ecs.controls = ec;
 		if (xioctl(venus_fd, VIDIOC_S_EXT_CTRLS, &ecs) < 0)
 			fprintf(stderr, "  (bitrate rejected: %s)\n", strerror(errno));
+
+		ec[0].id = V4L2_CID_MPEG_VIDEO_H264_ENTROPY_MODE;
+		ec[0].value = 0;	/* CAVLC: cheaper than CABAC */
+		if (xioctl(venus_fd, VIDIOC_S_EXT_CTRLS, &ecs) < 0)
+			fprintf(stderr, "  (entropy rejected: %s)\n", strerror(errno));
 	}
 
 	/* GPU-owned NV12 buffer */
@@ -676,26 +682,9 @@ int main(int argc, char **argv)
 		}
 	}
 
-	/* RGBA scratch target for pass 1 */
-	glGenTextures(1, &tex_rgba);
-	glBindTexture(GL_TEXTURE_2D, tex_rgba);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glGenFramebuffers(1, &fbo_rgba);
-	glBindFramebuffer(GL_FRAMEBUFFER, fbo_rgba);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_rgba, 0);
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-		fprintf(stderr, "RGBA FBO incomplete\n");
-		goto out;
-	}
-
-	p_scene = program(FS_SCENE);
-	p_y = program(FS_Y);
-	p_uv = program(FS_UV);
-	if (!p_scene || !p_y || !p_uv) goto out;
+	p_y = program(FS_SCENE_Y);
+	p_uv = program(FS_SCENE_UV);
+	if (!p_y || !p_uv) goto out;
 
 	{
 		static const GLfloat quad[] = {
@@ -768,44 +757,41 @@ int main(int argc, char **argv)
 	for (i = 0; i < frames; i++) {
 		double t0 = now_ms();
 
-		/* pass 1: scene -> RGBA */
-		glBindFramebuffer(GL_FRAMEBUFFER, fbo_rgba);
-		glViewport(0, 0, W, H);
-		glUseProgram(p_scene);
-		glBindBuffer(GL_ARRAY_BUFFER, vbo);
-		glEnableVertexAttribArray(0);
-		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
-		glUniform2f(glGetUniformLocation(p_scene, "res"), (float)W, (float)H);
-		glUniform1f(glGetUniformLocation(p_scene, "phase"), (float)i * 0.05f);
-		glDrawArrays(GL_TRIANGLES, 0, 6);
+		double tp0 = now_ms();
 
-		/* pass 2: RGBA -> Y */
+		/* luma at full resolution, straight into the NV12 buffer */
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo_y);
 		glViewport(0, 0, W, H);
 		glUseProgram(p_y);
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, tex_rgba);
-		glUniform1i(glGetUniformLocation(p_y, "tex"), 0);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+		glUniform1f(glGetUniformLocation(p_y, "phase"), (float)i * 0.05f);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
-		/* pass 3: RGBA -> UV (half res, bilinear = 2x2 average) */
+		/* chroma at half resolution; the scene is evaluated again there */
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo_uv);
 		glViewport(0, 0, W / 2, H / 2);
 		glUseProgram(p_uv);
-		glBindTexture(GL_TEXTURE_2D, tex_rgba);
-		glUniform1i(glGetUniformLocation(p_uv, "tex"), 0);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+		glUniform1f(glGetUniformLocation(p_uv, "phase"), (float)i * 0.05f);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 
 		glFinish();
+		acc[0] += now_ms() - tp0;
 
-		/* force an IDR so every fragment is independent */
-		{
+		/* one IDR every 30 frames; the rest are P frames, which are far
+		 * cheaper and 3-5x smaller.  fMP4 decodes them continuously. */
+		if (i % 30 == 0) {
 			struct v4l2_control c;
 			c.id = V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME;
 			c.value = 1;
 			xioctl(venus_fd, VIDIOC_S_CTRL, &c);
 		}
 
+		double te0 = now_ms();
 		memset(&ob, 0, sizeof(ob));
 		memset(oplanes, 0, sizeof(oplanes));
 		ob.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
@@ -880,11 +866,17 @@ int main(int argc, char **argv)
 					fprintf(stderr, "DQBUF output: %s\n", strerror(errno));
 			}
 
+			acc[3] += now_ms() - te0;
+			double tm0 = now_ms();
 			{
 				size_t avlen = 0;
 				if (annexb_to_avcc(dst, dst_len, avcc, (size_t)4 << 20, &avlen,
 						   sps, &sps_len, pps, &pps_len) < 0) {
-					fprintf(stderr, "frame %d: no SPS/PPS/IDR\n", i);
+					fprintf(stderr, "frame %d: no slice data\n", i);
+					continue;
+				}
+				if (!wrote && (!sps_len || !pps_len)) {
+					fprintf(stderr, "frame %d: first frame has no SPS/PPS\n", i);
 					continue;
 				}
 				if (!wrote) {
@@ -916,6 +908,7 @@ int main(int argc, char **argv)
 					write_mdat(f, avcc, avlen);
 					nframes++;
 				}
+				acc[4] += now_ms() - tm0;
 			}
 		}
 
@@ -935,6 +928,13 @@ int main(int argc, char **argv)
 			nframes * 1000.0 / (el > 1 ? el : 1),
 			(double)ftell(f) / 1048576.0,
 			nframes ? (double)ftell(f) / 1024.0 / nframes : 0.0);
+		if (nframes) {
+			fprintf(stderr,
+				"  per frame: gpu=%.1f ms  encode=%.1f ms  mux=%.1f ms  "
+				"total=%.1f ms\n",
+				acc[0] / nframes, acc[3] / nframes, acc[4] / nframes,
+				(acc[0] + acc[3] + acc[4]) / nframes);
+		}
 	}
 	rc = nframes > 0 ? 0 : 1;
 
