@@ -1,0 +1,90 @@
+<%+header%>
+<h2 name="content"><%:GPU 渲染测试%></h2>
+
+<div class="cbi-section">
+	<div class="cbi-section-node">
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="gpu-res"><%:分辨率%></label>
+			<div class="cbi-value-field">
+				<select id="gpu-res" class="cbi-input-select">
+					<option value="640x480">640 × 480</option>
+					<option value="800x480" selected>800 × 480</option>
+					<option value="1280x720">1280 × 720</option>
+					<option value="1920x1080">1920 × 1080</option>
+				</select>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="gpu-q"><%:JPEG 质量%></label>
+			<div class="cbi-value-field">
+				<input id="gpu-q" class="cbi-input-text" style="width:6em" value="80" />
+				<span class="cbi-value-description"><%:范围 30 – 95%></span>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:操作%></label>
+			<div class="cbi-value-field">
+				<button class="cbi-button cbi-button-apply" id="gpu-static"><%:渲染一帧%></button>
+				<button class="cbi-button cbi-button-action" id="gpu-anim"><%:动画%></button>
+				<button class="cbi-button" id="gpu-stop"><%:停止%></button>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:渲染器%></label>
+			<div class="cbi-value-field"><code id="gpu-info">—</code></div>
+		</div>
+	</div>
+</div>
+
+<div class="cbi-section">
+	<div class="cbi-section-node">
+		<img id="gpu-img" alt="GPU frame"
+		     style="max-width:100%;border-radius:6px;background:#111;display:block" />
+		<p class="cbi-value-description" id="gpu-stat">—</p>
+	</div>
+</div>
+
+<script type="text/javascript">
+(function() {
+	var img  = document.getElementById('gpu-img');
+	var info = document.getElementById('gpu-info');
+	var stat = document.getElementById('gpu-stat');
+
+	function params(frames) {
+		var res = document.getElementById('gpu-res').value.split('x');
+		var q   = parseInt(document.getElementById('gpu-q').value, 10) || 80;
+		return '/cgi-bin/gpu-jpeg?w=' + res[0] + '&h=' + res[1] +
+		       '&q=' + q + '&frames=' + frames + '&t=' + Date.now();
+	}
+
+	function load(frames) {
+		var t0 = Date.now();
+		img.onload = function() {
+			stat.textContent = (frames > 1)
+				? '<%:动画运行中，关闭页面即停止%>'
+				: '<%:单帧%> ' + (Date.now() - t0) + ' ms';
+		};
+		img.onerror = function() {
+			stat.textContent = '<%:渲染失败%>';
+		};
+		img.src = params(frames);
+	}
+
+	document.getElementById('gpu-static').onclick = function() { load(1); return false; };
+	document.getElementById('gpu-anim').onclick   = function() { load(120); return false; };
+	document.getElementById('gpu-stop').onclick   = function() {
+		img.removeAttribute('src');
+		stat.textContent = '<%:已停止%>';
+		return false;
+	};
+
+	fetch('/cgi-bin/gpu-jpeg?info=1')
+		.then(function(r) { return r.text(); })
+		.then(function(t) { info.textContent = t.replace(/\n/g, '  ·  '); })
+		.catch(function() { info.textContent = '—'; });
+
+	load(1);
+})();
+</script>
+
+<%+footer%>
