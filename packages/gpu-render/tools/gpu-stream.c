@@ -246,6 +246,178 @@ struct track_info {
 	int pps_len;
 };
 
+/*
+ * Apple's VideoToolbox rejects venus streams outright (-12909) unless the SPS
+ * says max_num_ref_frames >= 2, leaves gaps_in_frame_num_value_allowed clear
+ * and carries no VUI.  Rewrite those three fields and drop the VUI block; the
+ * slice data itself is untouched, so the decoded picture is unchanged.
+ */
+struct bitrd { const unsigned char *b; int bit; };
+struct bitwr { unsigned char *b; int bit; };
+
+static int rd_u(struct bitrd *r, int n)
+{
+	int v = 0;
+	for (int i = 0; i < n; i++) {
+		v = (v << 1) | ((r->b[r->bit >> 3] >> (7 - (r->bit & 7))) & 1);
+		r->bit++;
+	}
+	return v;
+}
+
+static int rd_ue(struct bitrd *r)
+{
+	int z = 0;
+	while (rd_u(r, 1) == 0)
+		z++;
+	return (1 << z) - 1 + (z ? rd_u(r, z) : 0);
+}
+
+static int rd_se(struct bitrd *r)
+{
+	int v = rd_ue(r);
+	return (v & 1) ? (v + 1) / 2 : -(v / 2);
+}
+
+static void wr_u(struct bitwr *w, int n, int v)
+{
+	for (int i = n - 1; i >= 0; i--) {
+		if ((v >> i) & 1)
+			w->b[w->bit >> 3] |= (unsigned char)(1 << (7 - (w->bit & 7)));
+		w->bit++;
+	}
+}
+
+static void wr_ue(struct bitwr *w, int v)
+{
+	unsigned x = (unsigned)v + 1;
+	int n = 0;
+	while ((x >> (n + 1)) != 0)
+		n++;
+	for (int i = 0; i < n; i++)
+		wr_u(w, 1, 0);
+	wr_u(w, n + 1, (int)x);
+}
+
+static void wr_se(struct bitwr *w, int v)
+{
+	wr_ue(w, v > 0 ? 2 * v - 1 : -2 * v);
+}
+
+/* Returns the new SPS length, or -1 if the NAL was not rewritten. */
+static int sps_rewrite(unsigned char *sps, int len)
+{
+	struct bitrd r = { sps + 1, 0 };
+	int profile = rd_u(&r, 8), cons = rd_u(&r, 8), level = rd_u(&r, 8);
+	int high = (profile == 100 || profile == 110 || profile == 122 ||
+		    profile == 244 || profile == 44 || profile == 83 ||
+		    profile == 86 || profile == 118 || profile == 128 ||
+		    profile == 138 || profile == 139 || profile == 134);
+	int chroma = 0, sep = 0, bdl = 0, bdc = 0, qpp = 0;
+
+	if (high) {
+		chroma = rd_ue(&r);
+		if (chroma == 3)
+			sep = rd_u(&r, 1);
+		bdl = rd_ue(&r);
+		bdc = rd_ue(&r);
+		qpp = rd_u(&r, 1);
+	}
+
+	int sps_id = rd_ue(&r), log2_fn = rd_ue(&r), poc_type = rd_ue(&r);
+	int log2_poc = 0, dpoazf = 0, off_nr = 0, off_tb = 0, ncyc = 0;
+	int cyc[32];
+
+	if (poc_type == 0) {
+		log2_poc = rd_ue(&r);
+	} else if (poc_type == 1) {
+		dpoazf = rd_u(&r, 1);
+		off_nr = rd_se(&r);
+		off_tb = rd_se(&r);
+		ncyc = rd_ue(&r);
+		if (ncyc < 0 || ncyc > 32)
+			return -1;
+		for (int i = 0; i < ncyc; i++)
+			cyc[i] = rd_se(&r);
+	}
+
+	rd_ue(&r);		/* max_num_ref_frames, replaced below */
+	rd_u(&r, 1);		/* gaps flag, replaced below */
+
+	int w = rd_ue(&r), h = rd_ue(&r);
+	int fmo = rd_u(&r, 1), mbaff = 0;
+	if (!fmo)
+		mbaff = rd_u(&r, 1);
+	int d8x8 = rd_u(&r, 1), crop = rd_u(&r, 1);
+	int cl = 0, cr = 0, ct = 0, cb = 0;
+
+	if (crop) {
+		cl = rd_ue(&r);
+		cr = rd_ue(&r);
+		ct = rd_ue(&r);
+		cb = rd_ue(&r);
+	}
+
+	if (r.bit > len * 8)
+		return -1;
+
+	unsigned char out[128];
+	memset(out, 0, sizeof(out));
+	struct bitwr bw = { out, 0 };
+
+	wr_u(&bw, 8, profile);
+	wr_u(&bw, 8, cons);
+	wr_u(&bw, 8, level);
+	if (high) {
+		wr_ue(&bw, chroma);
+		if (chroma == 3)
+			wr_u(&bw, 1, sep);
+		wr_ue(&bw, bdl);
+		wr_ue(&bw, bdc);
+		wr_u(&bw, 1, qpp);
+	}
+	wr_ue(&bw, sps_id);
+	wr_ue(&bw, log2_fn);
+	wr_ue(&bw, poc_type);
+	if (poc_type == 0) {
+		wr_ue(&bw, log2_poc);
+	} else if (poc_type == 1) {
+		wr_u(&bw, 1, dpoazf);
+		wr_se(&bw, off_nr);
+		wr_se(&bw, off_tb);
+		wr_ue(&bw, ncyc);
+		for (int i = 0; i < ncyc; i++)
+			wr_se(&bw, cyc[i]);
+	}
+	wr_ue(&bw, 4);		/* max_num_ref_frames */
+	wr_u(&bw, 1, 0);	/* gaps_in_frame_num_value_allowed */
+	wr_ue(&bw, w);
+	wr_ue(&bw, h);
+	wr_u(&bw, 1, fmo);
+	if (!fmo)
+		wr_u(&bw, 1, mbaff);
+	wr_u(&bw, 1, d8x8);
+	if (crop) {
+		wr_u(&bw, 1, 1);
+		wr_ue(&bw, cl);
+		wr_ue(&bw, cr);
+		wr_ue(&bw, ct);
+		wr_ue(&bw, cb);
+	} else {
+		wr_u(&bw, 1, 0);
+	}
+	wr_u(&bw, 1, 0);	/* vui_parameters_present_flag */
+	wr_u(&bw, 1, 1);	/* rbsp_stop_one_bit */
+
+	int nbytes = (bw.bit + 7) / 8;
+	for (int i = 0; i + 2 < nbytes; i++)
+		if (out[i] == 0 && out[i + 1] == 0 && out[i + 2] < 4)
+			return -1;	/* would need emulation prevention */
+
+	memcpy(sps + 1, out, (size_t)nbytes);
+	return 1 + nbytes;
+}
+
 static size_t box_ftyp(unsigned char *b, size_t cap)
 {
 	struct bw w = { b, cap, 0, 0 };
@@ -953,6 +1125,11 @@ int main(int argc, char **argv)
 							       mbs <= 5120 ? 32 :
 							       mbs <= 8192 ? 40 : 42;
 						sps[3] = (unsigned char)lvl;
+					}
+					{
+						int nl = sps_rewrite(sps, sps_len);
+						if (nl > 0)
+							sps_len = nl;
 					}
 					ti.sps = sps; ti.sps_len = sps_len;
 					ti.pps = pps; ti.pps_len = pps_len;
