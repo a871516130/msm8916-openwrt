@@ -405,3 +405,18 @@ msgstr "只有勾选的频段会被允许使用；未勾选的频段 modem 不�
 
 msgid "The SIM is being identified; refresh in a few seconds."
 msgstr "正在识别 SIM 卡，请过几秒刷新页面。"
+
+msgid "Band capability (NV 6828)"
+msgstr "频段能力 (NV 6828)"
+
+msgid "Capability mask"
+msgstr "能力掩码"
+
+msgid "Allowed LTE bands"
+msgstr "允许的 LTE 频段"
+
+msgid "LTE band capability"
+msgstr "LTE 频段能力"
+
+msgid "Writes NV 6828, syncs EFS and restarts the modem. Bands the modem firmware does not know cannot be enabled."
+msgstr "写入 NV 6828，同步 EFS 并重启 modem。modem 固件不支持的频段无法开启。"

@@ -1,0 +1,74 @@
+#!/bin/sh
+#
+# cellular-bandcap - read or write the LTE band capability mask (NV 6828).
+#
+#   cellular-bandcap get              print the first 8 bytes as 16 hex digits
+#   cellular-bandcap set <16 hex>     write, sync EFS, restart the modem
+#
+# NV 6828 holds two little-endian LTE masks:
+#   dword 0  bit (B - 1)   for bands  1..32
+#   dword 1  bit (B - 33)  for bands 33..64
+# so 95000000 e0010000 is 1,3,5,8 + 38,39,40,41.
+#
+# Writing is not enough: the modem keeps an EFS copy and restores it on the
+# next boot, so the value has to be flushed with diag_logtool's EFS sync
+# request before the modem is restarted.  Without that step the write looks
+# successful and then silently reverts.
+#
+
+NVITEM=
+for p in /usr/sbin/nvitem /usr/bin/nvitem /root/nvitem; do
+	[ -x "$p" ] && { NVITEM=$p; break; }
+done
+
+die() {
+	echo "cellular-bandcap: $*" >&2
+	exit 1
+}
+
+[ -n "$NVITEM" ] || die "nvitem not found"
+
+read_nv() {
+	"$NVITEM" get 6828 2>/dev/null | head -n 1 | sed 's/^NV [0-9]*: *//' | tr -d ' \n'
+}
+
+sync_efs() {
+	flock /var/lock/himi-ok-diag.lock \
+		diag_logtool req 4b13300001002f00 0x4b >/dev/null 2>&1
+	sleep 1
+}
+
+restart_modem() {
+	echo stop > /sys/class/remoteproc/remoteproc0/state 2>/dev/null
+	sleep 2
+	echo start > /sys/class/remoteproc/remoteproc0/state 2>/dev/null
+}
+
+case "$1" in
+get)
+	hex=$(read_nv)
+	[ ${#hex} -ge 16 ] || die "cannot read NV 6828"
+	echo "$(echo "$hex" | cut -c1-16)"
+	;;
+set)
+	hex=$(echo "$2" | tr -d ' :,' | tr 'A-F' 'a-f')
+	[ ${#hex} -eq 16 ] || die "expected 16 hex digits (8 bytes), got '$2'"
+	echo "$hex" | grep -qE '^[0-9a-f]{16}$' || die "not hexadecimal: $hex"
+
+	old=$(read_nv | cut -c1-16)
+	[ "$old" = "$hex" ] && { echo "unchanged"; exit 0; }
+
+	"$NVITEM" set 6828 "$hex" >/dev/null 2>&1 || die "nvitem set failed"
+	sync_efs
+
+	new=$(read_nv | cut -c1-16)
+	[ "$new" = "$hex" ] || die "readback mismatch: wanted $hex, got $new"
+
+	restart_modem
+	echo "ok"
+	;;
+*)
+	echo "usage: $0 get | set <16 hex digits>" >&2
+	exit 1
+	;;
+esac

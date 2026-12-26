@@ -290,6 +290,34 @@
             endcard()
         end
 
+        -- 频段能力（NV 6828）：modem 硬件允许的 LTE 频段集合，比上面的
+        -- 运行期允许集合更底层。写入后必须同步 EFS 再重启 modem，否则
+        -- modem 会用 EFS 里的旧值覆盖回去。
+        if d.bandcap then
+            card("Band capability (NV 6828)")
+            vrow(translate("Capability mask"), d.bandcap, true)
+            vrow(translate("Allowed LTE bands"), d.bandcap_bands, true)
+            local on = {}
+            for b in tostring(d.bandcap_bands or ""):gmatch("%d+") do
+                on[b] = true
+            end
+            local cand = { 1, 3, 5, 8, 38, 39, 40, 41 }
+            local t = { "<form method=\"post\" action=\"\">",
+                        "<input type=\"hidden\" name=\"act\" value=\"bandcap\" />" }
+            for _, b in ipairs(cand) do
+                t[#t + 1] = "<label class=\"mmm-nowrap\"><input type=\"checkbox\""
+                    .. " name=\"lte\" value=\"" .. b .. "\""
+                    .. (on[tostring(b)] and " checked=\"checked\"" or "")
+                    .. " /> B" .. b .. "</label>"
+            end
+            t[#t + 1] = "<button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+                .. esc(translate("Apply")) .. "</button>"
+            t[#t + 1] = "</form>"
+            vrow(translate("LTE band capability"), nil, nil, table.concat(t),
+                "Writes NV 6828, syncs EFS and restarts the modem. Bands the modem firmware does not know cannot be enabled.")
+            endcard()
+        end
+
         -- QMI 射频层：modemmanager 页(上游)只有 mmcli Cell Location，
         -- 没有服务注册状态/漫游，本页补上
         if d.serving_reg or d.roaming then

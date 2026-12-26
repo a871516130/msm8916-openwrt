@@ -591,6 +591,35 @@ local function collect(has_sim)
 	local sb = band_array("modem.generic.supported-bands")
 	if sb then d.supported_bands = sb end
 
+	-- 频段能力：NV 6828 是 modem 硬件允许的 LTE 频段掩码，和上面的
+	-- "运行期允许集合" 是两回事。它决定 supported-bands 里能出现哪些
+	-- eutran-*，所以单独显示。
+	local bc = tostring(luci.sys.exec("cellular-bandcap get 2>/dev/null"))
+	bc = bc:gsub("%s+$", "")
+	if bc:match("^[0-9a-fA-F]+$") and #bc >= 16 then
+		bc = bc:sub(1, 16):lower()
+		d.bandcap = bc
+		local function hex2dw(h)
+			local v = 0
+			for i = 1, 4 do
+				v = v + (tonumber(h:sub(i * 2 - 1, i * 2), 16) or 0) * 2 ^ (8 * (i - 1))
+			end
+			return v
+		end
+		local list = {}
+		local function from_mask(off, dw)
+			for b = 0, 31 do
+				if math.floor(dw / 2 ^ b) % 2 == 1 then
+					list[#list + 1] = off + b + 1
+				end
+			end
+		end
+		from_mask(0, hex2dw(bc:sub(1, 8)))
+		from_mask(32, hex2dw(bc:sub(9, 16)))
+		table.sort(list)
+		d.bandcap_bands = (#list > 0) and table.concat(list, ", ") or "无"
+	end
+
 	-- 服务注册/漫游：qmicli serving-system。
 	-- modemmanager 页(上游)只显示 mmcli 的 Cell Location(CID/LAC/MCC/MNC/TAC)，
 	-- 没有服务注册状态/漫游，故本页补上（不重复 PLMN，上游已有 MCC/MNC）。
@@ -929,6 +958,62 @@ function action_status()
 		end
 		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
 			.. "?msg=" .. bmsg)
+		return
+	end
+
+	-- 频段能力（NV 6828）：这是 modem 硬件允许的 LTE 频段集合，比上面
+	-- 的运行期允许集合更底层。写入后必须同步 EFS 再重启 modem，否则
+	-- modem 会用 EFS 里的旧值覆盖回去（实测过）。
+	if act == "bandcap" then
+		local sel = luci.http.formvalue("lte")
+		local want = {}
+		if type(sel) == "table" then
+			want = sel
+		elseif type(sel) == "string" and sel ~= "" then
+			want = { sel }
+		end
+		local d0, d1, names = 0, 0, {}
+		for _, v in ipairs(want) do
+			local n = tonumber(tostring(v))
+			if n and n >= 1 and n <= 64 then
+				if n <= 32 then
+					d0 = d0 + 2 ^ (n - 1)
+				else
+					d1 = d1 + 2 ^ (n - 33)
+				end
+				names[#names + 1] = n
+			end
+		end
+		local cmsg
+		if #names == 0 then
+			cmsg = luci.util.urlencode("请至少选择一个频段")
+		else
+			table.sort(names)
+			local function u32hex(v)
+				local b = {}
+				for i = 1, 4 do
+					b[i] = string.format("%02x",
+						math.floor(v / 2 ^ (8 * (i - 1))) % 256)
+				end
+				return table.concat(b)
+			end
+			local hex = u32hex(d0) .. u32hex(d1)
+			local out = tostring(luci.sys.exec(
+				"cellular-bandcap set " .. hex .. " 2>&1"))
+			if out:find("unchanged", 1, true) then
+				cmsg = luci.util.urlencode("频段能力未变化: "
+					.. table.concat(names, ", "))
+			elseif out:find("ok", 1, true) then
+				cmsg = luci.util.urlencode("频段能力已更新为: "
+					.. table.concat(names, ", ") .. "（modem 重启中）")
+			else
+				local e = out:gsub("%s+$", "")
+				cmsg = luci.util.urlencode("写入频段能力失败: "
+					.. ((e ~= "") and e or "未知错误"))
+			end
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
+			.. "?msg=" .. cmsg)
 		return
 	end
 
