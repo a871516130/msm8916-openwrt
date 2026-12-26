@@ -285,6 +285,8 @@ DIAG `NV_WRITE_F`（0x27）命令写入的是 **modem 的 RAM 中的 EFS 缓存*
 > **经验法则：** 任何 `NV_WRITE_F` 之后，等到 `modemst1` 的 md5 变化（通常
 > 2–3 分钟）再重启。若提前重启，modem 会从分区重新加载旧 NV，你的写入会被
 > 静默丢弃。
+>
+> **捷径：** 这段等待可以换成一次显式同步请求，见 §10.2——大约一秒即可持久。
 
 #### 为什么 `rmtfs` 以读写模式运行（不要加 `-r`）
 
@@ -510,3 +512,75 @@ ssh root@192.168.8.1 "diag_efs put /root/<id>.bin /nv/item_files/rfnv/<id> --for
 > **注意：** `diag_efs put` 与 `NV_WRITE_F` 写入的是同一个 RAM EFS 缓存。
 > 读回 `MATCH` 只确认 RAM 副本正确；分区会在下一次 modem EFS sync 时更新。
 > 在此之前重启会丢失该改动。
+
+## 10. 现在的工具链：nvitem、强制 EFS 同步、LuCI 卡片
+
+上面的流程依然有效，但下面三点已在硬件上实测，并且已经进了固件。
+
+### 10.1 `nvitem`：读写编号 NV 项
+
+`packages/imei-tool/src/nvitem.c` 安装为 `/usr/sbin/nvitem`：
+
+```bash
+nvitem get 6828                    # NV 6828: 95 00 00 00 e0 01 00 00 ...
+nvitem set 6828 95000000e0010000   # NV 6828 written (8 bytes)
+```
+
+它走的就是 DIAG 的 `NV_READ_F`/`NV_WRITE_F`（0x26/0x27），设备节点
+`/dev/rpmsg0`（由 `diag-bind` 创建），不需要 Python 脚本或手工 HDLC 组帧。
+
+### 10.2 强制 EFS 同步，不必等 2–3 分钟
+
+§6.1 是等 modem 的周期性 EFS sync 定时器。modem 也接受显式的同步请求，
+发一次就不用等了：
+
+```bash
+flock /var/lock/himi-ok-diag.lock \
+    diag_logtool req 4b13300001002f00 0x4b
+```
+
+在 MF32LT（`MF32L_CT 20221129`）上把 `NV 6828` 从
+`95 00 00 00 00 00 00 00` 写成 `95 00 00 00 e0 01 00 00` 的实测：
+
+| 步骤 | `nvitem get 6828` | 是否持久 |
+| :--- | :--- | :--- |
+| `nvitem set` 之后 | `95 00 00 00 e0 01 00 00` | 否（仅在 RAM） |
+| 发出同步请求后 | 同上 | 是 |
+| modem stop/start 后 | 同上 | 是 |
+| 整机重启后 | 同上 | **是** |
+| `--dms-get-band-capabilities` | `1, 3, 5, 8, 38, 39, 40, 41` | — |
+
+`flock` 是给 `himi-ok-diag` 让路用的——它也在占用 DIAG 口，不加锁时同步请求
+和 IMEI 守卫会互相踩。
+
+### 10.3 LuCI 卡片
+
+`系统 → 蜂窝网络 → 频段能力 (NV 6828)` 会显示掩码、解码成频段号，并允许勾选
+B1/3/5/8/38/39/40/41。点“应用”会执行 `cellular-bandcap set <16 位 hex>`：
+写 NV → 发同步请求 → 回读校验 → 重启 modem。底层脚本是
+`/usr/sbin/cellular-bandcap`（`get` / `set <16 位 hex>`），命令行同样可用。
+
+### 10.4 不要跨设备拷 `modemst1`/`modemst2`
+
+实测：把一台报告 `1, 3, 5, 8, 38, 39, 40, 41` 的设备的 EFS 分区刷到一台
+只报告 `1, 3, 5, 8` 的设备上，**频段能力不会跟着过去**。
+
+```
+# 刷入另一台的 p4/p5 并重启之后
+LTE bands: '1, 3, 5'        # band 8 丢了
+IMEI: 读不到
+p4/p5 已被 modem 重写（0f1c02de / 5d4179d9）
+```
+
+modem 启动时会重新初始化 EFS，外来镜像会被替换成一份新的、不完整的集合。
+恢复只能靠操作前做的分区备份（操作时先停 modem）：
+
+```bash
+echo stop > /sys/class/remoteproc/remoteproc0/state
+dd if=/root/p4-before.img of=/dev/mmcblk0p4 bs=64K conv=fsync
+dd if=/root/p5-before.img of=/dev/mmcblk0p5 bs=64K conv=fsync
+sync; reboot
+```
+
+目前见过的每一台设备 `fsg`（`/dev/mmcblk0p2`）都逐字节相同，只有
+`modemst1`/`modemst2` 不同，而它们不可移植。

@@ -289,6 +289,9 @@ dirty pages back to the `modemst1`/`modemst2` partitions.
 > **Rule of thumb:** after any `NV_WRITE_F`, wait until the `modemst1` md5
 > changes (typically 2–3 min) before rebooting. If you reboot early, the modem
 > reloads the old NV from the partition and your write is silently lost.
+>
+> **Shortcut:** this wait can be replaced by an explicit sync request, see
+> §10.2 - it makes the write persistent in about a second.
 
 #### Why `rmtfs` runs read-write (do not add `-r`)
 
@@ -522,3 +525,81 @@ Then poll `modemst1` md5 (§6.1) before rebooting.
 > partition is updated on the next modem EFS sync. Rebooting before that
 > loses the change.
 
+
+## 10. Current tooling: nvitem, forced EFS sync, and the LuCI card
+
+The procedure above still works, but three shortcuts have since been measured
+on hardware and are what the firmware now ships.
+
+### 10.1 `nvitem`: read and write numbered NV items
+
+`packages/imei-tool/src/nvitem.c` is installed as `/usr/sbin/nvitem`:
+
+```bash
+nvitem get 6828                    # NV 6828: 95 00 00 00 e0 01 00 00 ...
+nvitem set 6828 95000000e0010000   # NV 6828 written (8 bytes)
+```
+
+It speaks the same DIAG `NV_READ_F`/`NV_WRITE_F` (0x26/0x27) commands over
+`/dev/rpmsg0` (created by `diag-bind`), so no Python script or HDLC framing is
+needed on the device.
+
+### 10.2 Forcing the EFS sync instead of waiting 2-3 minutes
+
+§6.1 waits for the modem's periodic EFS sync timer. The modem also answers an
+explicit sync request, which removes the wait:
+
+```bash
+flock /var/lock/himi-ok-diag.lock \
+    diag_logtool req 4b13300001002f00 0x4b
+```
+
+Measured on MF32LT (`MF32L_CT 20221129`), writing `NV 6828` from
+`95 00 00 00 00 00 00 00` to `95 00 00 00 e0 01 00 00`:
+
+| step | `nvitem get 6828` | persisted? |
+| --- | --- | --- |
+| after `nvitem set` | `95 00 00 00 e0 01 00 00` | no (RAM only) |
+| after the sync request | same | yes |
+| after modem stop/start | same | yes |
+| after a full reboot | same | **yes** |
+| `--dms-get-band-capabilities` | `1, 3, 5, 8, 38, 39, 40, 41` | — |
+
+The `flock` serialises against `himi-ok-diag`, which also talks to the DIAG
+port; without it the sync request and the IMEI guard can collide.
+
+### 10.3 The LuCI card
+
+`System -> Cellular -> Band capability (NV 6828)` shows the mask, decodes it
+into band numbers and lets the operator tick bands (B1/3/5/8/38/39/40/41).
+Applying it runs `cellular-bandcap set <16 hex>`, which writes the item, sends
+the sync request, verifies the read-back and restarts the modem. The helper is
+`/usr/sbin/cellular-bandcap` (`get` / `set <16 hex>`), so the same operation is
+available from a shell.
+
+### 10.4 Do not copy `modemst1`/`modemst2` between units
+
+Measured: copying the EFS partitions of a unit that reports
+`1, 3, 5, 8, 38, 39, 40, 41` onto a unit that reports `1, 3, 5, 8` does not
+transfer the capability.
+
+```
+# after writing the other unit's p4/p5 and rebooting
+LTE bands: '1, 3, 5'        # band 8 lost
+IMEI: unreadable
+p4/p5 rewritten by the modem (0f1c02de / 5d4179d9)
+```
+
+The modem re-initialises the EFS on boot, so the foreign images are replaced
+with a fresh, incomplete set. Recovery is the partition backup taken before the
+attempt, restored with the modem stopped:
+
+```bash
+echo stop > /sys/class/remoteproc/remoteproc0/state
+dd if=/root/p4-before.img of=/dev/mmcblk0p4 bs=64K conv=fsync
+dd if=/root/p5-before.img of=/dev/mmcblk0p5 bs=64K conv=fsync
+sync; reboot
+```
+
+`fsg` (`/dev/mmcblk0p2`) has been byte-identical on every unit seen so far;
+only `modemst1`/`modemst2` differ, and they are not portable.
