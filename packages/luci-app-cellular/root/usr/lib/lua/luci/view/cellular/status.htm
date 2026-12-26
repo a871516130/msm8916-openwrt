@@ -244,6 +244,21 @@
                 .. "5G (NR) is not supported.")))
         endcard()
 
+        -- APN：留空时 cellular-data 按运营商自动选（cmnet / 3gnet / ctnet），
+        -- 填了则覆盖（物联网卡 cmiot、联通 3gwap 等）。
+        card("APN")
+        vrow(translate("Current APN"),
+            (d.apn and d.apn ~= "" and d.apn) or translate("auto"), true)
+        local ah = "<form method=\"post\" action=\"\" class=\"mmm-inline\">"
+            .. "<input type=\"hidden\" name=\"act\" value=\"apn\" />"
+            .. "<input type=\"text\" name=\"apn\" value=\""
+            .. esc(d.apn or "") .. "\" placeholder=\"cmnet / 3gnet / ctnet\" />"
+            .. "<button type=\"submit\" class=\"cbi-button cbi-button-apply\">"
+            .. esc(translate("Apply")) .. "</button></form>"
+        vrow(translate("Set APN"), nil, nil, ah,
+            "Leave empty to auto-select from the operator (cmnet / 3gnet / ctnet).")
+        endcard()
+
         -- Radio bands: modemmanager 页未展示频段，本页保留。
         if d.band or d.current_bands or d.supported_bands then
             card("Radio bands")

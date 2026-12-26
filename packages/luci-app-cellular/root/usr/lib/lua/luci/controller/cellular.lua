@@ -568,6 +568,11 @@ local function collect(has_sim)
 		d[p[2]] = kv[p[1]] or "--"
 	end
 
+	-- APN：cellular-data 优先读 mmcli 的 initial bearer APN，这里展示
+	-- uci 里的覆盖值；为空表示按运营商自动选（cmnet / 3gnet / ctnet）。
+	d.apn = tostring(luci.sys.exec("uci -q get network.modem.apn 2>/dev/null"))
+		:gsub("%s+$", "")
+
 	-- MM 的频段字段是数组形式（modem.generic.X-bands.value[N]），需聚合
 	-- 注意：Lua 模式中 '-' 是量词，故用 '.-' 抓前缀后做字符串相等比较
 	local function band_array(prefix)
@@ -832,6 +837,26 @@ function action_status()
 			end
 		end
 		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular") .. "?msg=" .. msg)
+		return
+	end
+
+	-- APN：写 network.modem.apn，覆盖 cellular-data 的按运营商自动选择
+	-- （移动 cmnet / 联通 3gnet / 电信 ctnet）。留空 = 恢复自动。
+	if act == "apn" then
+		local apn = (luci.http.formvalue("apn") or ""):gsub("%s+", "")
+		if apn ~= "" and not apn:match("^[%w%._%-]+$") then
+			msg = luci.util.urlencode("APN 非法: " .. apn)
+		else
+			luci.sys.exec("uci -q set network.modem.apn='" .. apn .. "'")
+			luci.sys.exec("uci -q commit network")
+			luci.sys.exec("/etc/init.d/network reload >/dev/null 2>&1")
+			luci.sys.exec("/etc/init.d/cellular-data restart >/dev/null 2>&1")
+			msg = luci.util.urlencode(apn ~= ""
+				and ("APN 已设为 " .. apn)
+				or "APN 已恢复自动选择")
+		end
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
+			.. "?msg=" .. msg)
 		return
 	end
 

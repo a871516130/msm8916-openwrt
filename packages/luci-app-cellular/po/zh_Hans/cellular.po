@@ -420,3 +420,15 @@ msgstr "LTE 频段能力"
 
 msgid "Writes NV 6828, syncs EFS and restarts the modem. Bands the modem firmware does not know cannot be enabled."
 msgstr "写入 NV 6828，同步 EFS 并重启 modem。modem 固件不支持的频段无法开启。"
+
+msgid "Current APN"
+msgstr "当前 APN"
+
+msgid "Set APN"
+msgstr "设置 APN"
+
+msgid "auto"
+msgstr "自动"
+
+msgid "Leave empty to auto-select from the operator (cmnet / 3gnet / ctnet)."
+msgstr "留空表示按运营商自动选择（移动 cmnet / 联通 3gnet / 电信 ctnet）。"

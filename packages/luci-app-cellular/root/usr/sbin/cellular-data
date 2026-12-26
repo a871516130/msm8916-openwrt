@@ -28,6 +28,13 @@ primary_dev() {
 }
 
 cur_apn() {
+	# 手动覆盖优先（cellular 页“设置 APN”写 network.modem.apn）；
+	# 留空时回落到 SIM 自带的 initial bearer APN。
+	u=$(uci -q get network.modem.apn 2>/dev/null)
+	case "$u" in
+	"" | "--" | "unknown") ;;
+	*) echo "$u"; return ;;
+	esac
 	a=$(mmcli -m any 2>/dev/null | sed -n 's/^.*initial bearer apn: *\([^ ]*\).*$/\1/p' | head -n 1)
 	case "$a" in
 	"" | "--" | "unknown") echo "" ;;
