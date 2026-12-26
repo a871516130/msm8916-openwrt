@@ -27,19 +27,33 @@ start() {
     #
     # Hardened against a slow first boot (e.g. right after a sysupgrade):
     #   - wait longer for the QMI port to appear,
-    #   - retry the set, and
+    #   - retry the set,
     #   - verify the resulting mode with --dms-get-operating-mode instead
-    #     of trusting a single qmicli exit code.  A modem left in
-    #     factory-test is exactly what shows up as sim-missing.
+    #     of trusting a single qmicli exit code, and
+    #   - restart the remote processor when it never came up at all
+    #     ("PBL boot timed out" leaves remoteproc in offline and no QMI
+    #     port ever appears; a bounded stop/start is what recovers it).
     local dev="/dev/wwan0qmi0"
+    local rproc="/sys/class/remoteproc/remoteproc0/state"
     local i=0
     local max_wait=60
     while [ ! -e "$dev" ] && [ "$i" -lt "$max_wait" ]; do
         sleep 1
         i=$((i + 1))
     done
+
     if [ ! -e "$dev" ]; then
-        logger -t uf896-modem-online "$dev never appeared after ${max_wait}s, giving up"
+        logger -t modem-online "$dev did not appear after ${max_wait}s, restarting the modem"
+        restart_rproc
+        i=0
+        while [ ! -e "$dev" ] && [ "$i" -lt 30 ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+    fi
+
+    if [ ! -e "$dev" ]; then
+        logger -t modem-online "$dev never appeared, giving up"
         return 0
     fi
 
@@ -47,9 +61,9 @@ start() {
     while :; do
         attempt=$((attempt + 1))
 
-        logger -t uf896-modem-online "Setting modem operating mode to online (attempt ${attempt})..."
+        logger -t modem-online "Setting modem operating mode to online (attempt ${attempt})..."
         qmicli -d "$dev" -p --dms-set-operating-mode=online >/dev/null 2>&1 \
-            || logger -t uf896-modem-online "qmicli set online failed (attempt ${attempt})"
+            || logger -t modem-online "qmicli set online failed (attempt ${attempt})"
 
         # Verify, do not trust the exit code alone.
         out=$(qmicli -d "$dev" -p --dms-get-operating-mode 2>/dev/null)
@@ -60,17 +74,34 @@ start() {
             *online*)               mode=online ;;
             *)                      mode=unknown ;;
         esac
-        logger -t uf896-modem-online "Modem operating mode is now '${mode}'"
+        logger -t modem-online "Modem operating mode is now '${mode}'"
 
         [ "$mode" = "online" ] && return 0
 
         # Still factory-test / low-power / unknown: the modem may not have
         # been ready yet.  Give it a moment and retry a bounded number of
         # times before giving up (the service must not fail the boot).
-        [ "$attempt" -ge 5 ] && break
+        if [ "$attempt" -ge 5 ]; then
+            # Last resort: a modem that answered QMI but refuses to leave
+            # factory-test is usually a half-initialised remote processor.
+            if [ "$attempt" -lt 8 ]; then
+                logger -t modem-online "still '${mode}' after ${attempt} attempts, restarting the modem"
+                restart_rproc
+            else
+                break
+            fi
+        fi
         sleep 5
     done
 
-    logger -t uf896-modem-online "Modem did not reach online mode after ${attempt} attempts (last: '${mode}')"
+    logger -t modem-online "Modem did not reach online mode after ${attempt} attempts (last: '${mode}')"
     return 0
+}
+
+restart_rproc() {
+    [ -e "$rproc" ] || return 0
+    echo stop > "$rproc" 2>/dev/null
+    sleep 2
+    echo start > "$rproc" 2>/dev/null
+    sleep 5
 }
