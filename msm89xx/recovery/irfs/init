@@ -46,6 +46,11 @@ mount -t sysfs    none /sys  2>/dev/null
 mount -t tmpfs    none /tmp  2>/dev/null
 mkdir -p /sys/kernel/config
 mount -t configfs none /sys/kernel/config 2>/dev/null
+# pstore exposes the ramoops DTB zone (every board has ramoops@8db00000).
+# Without this mount /sys/fs/pstore stays an empty directory even though the
+# kernel registered the previous boot's console/panic records.
+mkdir -p /sys/fs/pstore
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 chmod 700 /root
 
 led red 1

@@ -75,7 +75,7 @@ die() { printf "${RED}Error:${NC} %s\n" "$*" >&2; exit 1; }
 # production instead of parking the box in a dead rescue shell - the recovery
 # boot is a one-shot PON reason, so a plain reboot always lands back in
 # production.
-RECOVERY_CMDLINE="earlycon console=ttyMSM0,115200 panic=5"
+RECOVERY_CMDLINE="earlycon ignore_loglevel console=ttyMSM0,115200 panic=5"
 
 # Modules the initramfs has to carry, in insmod order.  Must match the list in
 # msm89xx/recovery/irfs/init.
