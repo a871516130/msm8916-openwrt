@@ -50,6 +50,7 @@ show() {
 	echo "  enabled         : $(cfg enabled)"
 	echo "  limit           : $(cfg limit) %"
 	echo "  resume          : $(cfg resume) %"
+	echo "  adaptive        : $(cfg adaptive)"
 }
 
 set_ce() {
