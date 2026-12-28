@@ -95,6 +95,18 @@ fi
 
 [ "$ACTION" = "released" ] || exit 0
 
+# A duplicate handler run for the same physical release (a second evdev reader
+# or a procd respawn) carries the same PRESS_ID and must do nothing --
+# otherwise it would repeat the action.  Untagged runs (gpio hotplug path)
+# skip the check.
+SEEN_ID=/var/run/powerbtn.seen_id
+if [ -n "$PRESS_ID" ] && [ -f "$SEEN_ID" ] && \
+   [ "$(cat "$SEEN_ID" 2>/dev/null)" = "$PRESS_ID" ]; then
+    logger -t power-button "Duplicate press id $PRESS_ID, ignoring"
+    exit 0
+fi
+[ -n "$PRESS_ID" ] && echo "$PRESS_ID" > "$SEEN_ID"
+
 SEEN="${SEEN%.*}"
 [ -n "$SEEN" ] || SEEN=0
 

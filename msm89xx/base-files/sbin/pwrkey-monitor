@@ -19,6 +19,34 @@
 
 log() { logger -t pwrkey-monitor "$1"; }
 
+# Single-instance guard: a second reader of /dev/input/event0 sees every
+# press/release too (evdev fans out to all open readers), so /etc/rc.button/
+# power would run twice per press -- the second run sees the first run's
+# double-press timestamp and reboots.  Refuse to start while a live instance
+# holds the lock; clear a stale lock left by a dead process.
+#
+# The lock is taken atomically with set -C (noclobber): a plain
+# "echo $$ > $LOCK" leaves a window where a procd respawn passes the
+# existence check before the first instance writes the file, and both
+# instances survive -- exactly the duplicate-reader bug this guards.
+LOCK=/var/run/pwrkey-monitor.lock
+if [ -f "$LOCK" ]; then
+    old=$(cat "$LOCK" 2>/dev/null)
+    if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+        log "already running as $old"
+        exit 1
+    fi
+    rm -f "$LOCK"
+fi
+set -C
+if ! echo $$ > "$LOCK"; then
+    set +C
+    log "lock race: another instance took the lock"
+    exit 1
+fi
+set +C
+trap 'rm -f "$LOCK"' EXIT TERM INT
+
 # The input device appears only once the PMIC pwrkey driver has probed, which can
 # be after this service starts.  Wait for it instead of exiting: a failed open
 # here would just make procd respawn us in a tight loop.
@@ -42,6 +70,7 @@ done
 log "monitoring $DEV (pwrkey keycode 0x74 / KEY_POWER)"
 
 press_ms=0
+press_id=0
 buf=""
 
 exec 3<"$DEV" || { log "cannot open $DEV"; exit 1; }
@@ -55,6 +84,7 @@ while true; do
             *"01 00 74 00 01 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
                 press_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
+                press_id=$((press_id + 1))
                 log "press detected"
                 # Wake the LED power-save lamps on the power key (non-blocking,
                 # and a no-op when the feature is disabled or not installed).
@@ -73,7 +103,7 @@ while true; do
                     # GPIO reset key, which some DTB revisions still report as
                     # KEY_POWER (see etc/rc.button/power).
                     ACTION=released SEEN=$dur_s BUTTON=power PWRKEY_SRC=pmic \
-                        /etc/rc.button/power
+                        PRESS_ID=$press_id /etc/rc.button/power
                 fi
                 ;;
             *) break ;;
