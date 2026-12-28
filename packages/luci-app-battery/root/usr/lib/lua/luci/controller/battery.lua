@@ -145,6 +145,7 @@ local function handle_actions()
         local tmin    = http.formvalue("temp_derate_min")
         local tmax    = http.formvalue("temp_derate_max")
         local tstop   = http.formvalue("temp_stop")
+        local adaptive = http.formvalue("adaptive")
         local ln = tonumber(limit)
         local rn = tonumber(resume)
         local tn = tonumber(trickle)
@@ -170,6 +171,7 @@ local function handle_actions()
         uci:set("battery", "@charge[0]", "temp_derate_min", tostring(math.floor(tminn)))
         uci:set("battery", "@charge[0]", "temp_derate_max", tostring(math.floor(tmaxn)))
         uci:set("battery", "@charge[0]", "temp_stop", tostring(math.floor(tstopn)))
+        uci:set("battery", "@charge[0]", "adaptive", (adaptive == "1") and "1" or "0")
         uci:set("battery", "@charge[0]", "enabled",
                 (enabled == "1") and "1" or "0")
         uci:commit("battery")
@@ -300,6 +302,7 @@ local function collect()
         tmin    = uci:get("battery", "@charge[0]", "temp_derate_min") or "35",
         tmax    = uci:get("battery", "@charge[0]", "temp_derate_max") or "45",
         tstop   = uci:get("battery", "@charge[0]", "temp_stop") or "50",
+        adaptive = uci:get("battery", "@charge[0]", "adaptive") or "1",
         led_enabled = uci:get("battery", "@led_power_save[0]", "enabled") or "0",
         led_time    = uci:get("battery", "@led_power_save[0]", "time") or "10",
         led_waketime = uci:get("battery", "@led_power_save[0]", "wake_time") or "15",

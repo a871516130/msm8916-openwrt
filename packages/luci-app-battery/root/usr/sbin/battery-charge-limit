@@ -80,7 +80,7 @@ trickle_phase() {
 		''|*[!0-9]*)
 			# Not trickling yet: start the window now.
 			date +%s > "$TRICKLE_FILE" 2>/dev/null
-			echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+			ADAPT_CAP=90000; apply_current
 			echo 1 > "$CE" 2>/dev/null
 			note trickle_start "cap ${cap}% >= limit: top-off ${TRICKLE} min at 90 mA (PSTG)"
 			return 0
@@ -88,7 +88,7 @@ trickle_phase() {
 	esac
 
 	# Trickling: keep the 90 mA floor and check the window.
-	echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+	ADAPT_CAP=90000; apply_current
 	echo 1 > "$CE" 2>/dev/null
 
 	start=$state
@@ -117,8 +117,117 @@ find_charger() {
 	return 1
 }
 
+
+# ---------------------------------------------------------------------------
+# Adaptive charge-current limiting (ported from upstream 05795366).
+#
+# The derating above follows the PACK temperature; this follows the USB port
+# and the charger die: a PC USB port gets 450 mA instead of 900 mA, a high
+# VBAT or a hot die steps the current down 90 mA at a time, and a healthy
+# VBUS/thermal margin lets it climb back.  ADAPT_CAP is the ceiling our
+# derating already computed (DERATED, or 90000 while charging is stopped).
+# ---------------------------------------------------------------------------
+ADAPT_CAP=""
+CHG_STEP_UA=90000
+CHG_MIN_UA=360000
+CHG_SAFE_USB_UA=450000
+CHG_MAX_PC_UA=450000
+CHG_MAX_AC_UA=900000
+VUSB_LOW_UV=4340000
+VUSB_UP_USB_UV=4580000
+VUSB_UP_AC_UV=4460000
+VBAT_HIGH_UV=4220000
+TEMP_HOT_MC=60000
+TEMP_OK_MC=55000
+
+is_int() {
+	case "${1#-}" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	return 0
+}
+
+read_num() {
+	local v
+	v=$(cat "$1" 2>/dev/null)
+	if is_int "$v"; then
+		echo "$v"
+	else
+		echo "$2"
+	fi
+}
+
+udc_is_configured() {
+	local p
+	for p in /sys/class/udc/*/state; do
+		[ -r "$p" ] || continue
+		[ "$(cat "$p" 2>/dev/null)" = "configured" ] && return 0
+	done
+	return 1
+}
+
+adapt_current() {
+	local cur_ua cap_ua floor_ua new_ua udc=0
+	local vusb_uv die_mc health vbat_uv up_thresh
+	local cap="${ADAPT_CAP:-$SAFE_CURRENT}"
+	is_int "$cap" || return 0
+	cur_ua=$(read_num "$CHARGER/constant_charge_current" 0)
+	[ "$cur_ua" -gt 0 ] || return 0
+	if udc_is_configured; then
+		udc=1
+		cap_ua=$CHG_MAX_PC_UA
+		health=$(cat "$BATT/health" 2>/dev/null)
+		vbat_uv=$(read_num "$BATT/voltage_now" 0)
+		if [ "$health" = "Over voltage" ] || [ "$vbat_uv" -ge "$VBAT_HIGH_UV" ]; then
+			cap_ua=$CHG_MIN_UA
+		fi
+	else
+		cap_ua=$CHG_MAX_AC_UA
+	fi
+	[ "$cap" -lt "$cap_ua" ] && cap_ua=$cap
+	floor_ua=$CHG_MIN_UA
+	[ "$cap" -lt "$floor_ua" ] && floor_ua=$cap
+	vusb_uv=$(read_num /sys/bus/iio/devices/iio:device0/in_voltage0_input 0)
+	die_mc=$(read_num /sys/bus/iio/devices/iio:device0/in_temp8_input 0)
+	new_ua=$cur_ua
+	if [ "$cur_ua" -gt "$cap_ua" ]; then
+		new_ua=$cap_ua
+	elif { [ "$vusb_uv" -gt 0 ] && [ "$vusb_uv" -lt "$VUSB_LOW_UV" ]; } || [ "$die_mc" -ge "$TEMP_HOT_MC" ]; then
+		new_ua=$((cur_ua - CHG_STEP_UA))
+		[ "$new_ua" -lt "$floor_ua" ] && new_ua=$floor_ua
+	elif [ "$cur_ua" -lt "$cap_ua" ] && [ "$die_mc" -lt "$TEMP_OK_MC" ]; then
+		if [ "$udc" -eq 1 ] && [ "$cur_ua" -ge "$CHG_SAFE_USB_UA" ]; then
+			up_thresh=$VUSB_UP_USB_UV
+		else
+			up_thresh=$VUSB_UP_AC_UV
+		fi
+		if [ "$vusb_uv" -ge "$up_thresh" ]; then
+			new_ua=$((cur_ua + CHG_STEP_UA))
+			[ "$new_ua" -gt "$cap_ua" ] && new_ua=$cap_ua
+		fi
+	fi
+	if [ "$new_ua" -ne "$cur_ua" ]; then
+		echo "$new_ua" > "$CHARGER/constant_charge_current" 2>/dev/null
+		log "charge current ${cur_ua} -> ${new_ua} uA (vbus=${vusb_uv} uV, die=${die_mc} mC, udc=${udc})"
+	fi
+}
+
+# Set the charge current to the derated ceiling (ADAPT_CAP) or, when adaptive
+# limiting is disabled, to that ceiling directly.
+apply_current() {
+	local ad
+	ad=$(uci -q get battery.@charge[0].adaptive)
+	[ -z "$ad" ] && ad=1
+	if [ "$ad" = "1" ]; then
+		adapt_current
+	else
+		echo "${ADAPT_CAP:-$SAFE_CURRENT}" > "$CHARGER/constant_charge_current" 2>/dev/null
+	fi
+}
+
 main() {
 	SAFE_CURRENT=""
+	ADAPT_CAP=""
 	# Resume debounce: the PM8916 gauge is voltage-based and its capacity
 	# estimate jumps when the charge current steps (its OCV table has no
 	# coulomb counter), so a single noisy sample must never re-arm charging.
@@ -223,7 +332,7 @@ main() {
 			# Hard over-temperature: no charging at all, regardless of the
 			# limit/enabled settings.  Latch until the pack cools.
 			echo 0 > "$CE" 2>/dev/null
-			echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+			ADAPT_CAP=90000; apply_current
 			echo 1 > "$HOT_FILE" 2>/dev/null
 			note hottrip "battery ${btd}C >= stop ${TEMP_STOP}C: charging stopped"
 			sleep 15
@@ -250,7 +359,7 @@ main() {
 			# already finished and stop charging until capacity fell to resume.
 			rm -f "$TRICKLE_FILE" "$HOT_FILE" 2>/dev/null
 			echo 1 > "$CE" 2>/dev/null
-			echo "$DERATED" > "$CHARGER/constant_charge_current" 2>/dev/null
+			ADAPT_CAP="$DERATED"; apply_current
 			note disabled "limit disabled by config (cap ${cap:-?}%): charging enabled at ${DERATED} uA"
 			sleep 15
 			continue
@@ -284,7 +393,7 @@ main() {
 					state=$(cat "$TRICKLE_FILE" 2>/dev/null)
 					if [ "$state" = "done" ]; then
 						echo 0 > "$CE" 2>/dev/null
-						echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+						ADAPT_CAP=90000; apply_current
 						note hold "cap ${cap}% >= limit ${LIMIT}%: top-off done, held at 90 mA (CHG_EN=0)"
 					else
 						trickle_phase
@@ -292,7 +401,7 @@ main() {
 				else
 					# Trickle disabled: stop immediately at the limit.
 					echo 0 > "$CE" 2>/dev/null
-					echo 90000 > "$CHARGER/constant_charge_current" 2>/dev/null
+					ADAPT_CAP=90000; apply_current
 					rm -f "$TRICKLE_FILE" 2>/dev/null
 					note hold "cap ${cap}% >= limit ${LIMIT}%: charging stopped (CHG_EN=0, hold 90 mA)"
 				fi
@@ -319,7 +428,7 @@ main() {
 						RESUME_STREAK=$((RESUME_STREAK + 1))
 						if [ "$RESUME_STREAK" -ge "$RESUME_N" ]; then
 							rm -f "$TRICKLE_FILE" 2>/dev/null
-							echo "$DERATED" > "$CHARGER/constant_charge_current" 2>/dev/null
+							ADAPT_CAP="$DERATED"; apply_current
 							echo 1 > "$CE" 2>/dev/null
 							note charge "cap ${cap}% <= resume ${RESUME}% (x${RESUME_STREAK}): charging enabled at ${DERATED} uA (battery ${btd:-?}C)"
 							RESUME_STREAK=0

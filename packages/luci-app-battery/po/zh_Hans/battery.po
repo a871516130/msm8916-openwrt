@@ -268,3 +268,9 @@ msgstr "LED 时长无效，请输入 1-3600 秒"
 
 msgid "Invalid LED wake time, enter 1-3600 seconds"
 msgstr "LED 唤醒时长无效，请输入 1-3600 秒"
+
+msgid "Adaptive current"
+msgstr "自适应充电电流"
+
+msgid "limit charge current by VBUS and die temperature (PC USB 450 mA, charger 900 mA)"
+msgstr "按 VBUS 与芯片温度限制充电电流（PC USB 口 450 mA，充电器 900 mA）"

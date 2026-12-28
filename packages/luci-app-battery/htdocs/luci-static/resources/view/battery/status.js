@@ -288,6 +288,11 @@ return view.extend({
 							'<div class="bat-ctl"><input id="bat_tstop" type="text" name="temp_stop" value="50" size="4" /></div>' +
 							'<span class="hint block">' + _('C, disable charging (0 = off)') + '</span>' +
 						'</div>' +
+						'<div class="bat-field">' +
+							'<span class="lbl">' + _('Adaptive current') + '</span>' +
+							'<div class="bat-ctl"><input id="bat_adaptive" type="checkbox" name="adaptive" value="1" /></div>' +
+							'<span class="hint block">' + _('limit charge current by VBUS and die temperature (PC USB 450 mA, charger 900 mA)') + '</span>' +
+						'</div>' +
 						'<div class="bat-actions">' +
 							'<button type="submit" class="bat-btn primary">' + _('Save & Apply') + '</button>' +
 						'</div>' +
@@ -449,6 +454,9 @@ return view.extend({
 			var rs = this.q('bat_resume');
 			if (rs && d.resume != null && document.activeElement !== rs)
 				rs.value = d.resume;
+			var ad = this.q('bat_adaptive');
+			if (ad && d.adaptive != null)
+				ad.checked = (d.adaptive === '1');
 		}
 
 		var le = this.q('bat_led_enabled');
@@ -590,7 +598,8 @@ return view.extend({
 				trickle: self.q('bat_trickle').value,
 				temp_derate_min: self.q('bat_tmin').value,
 				temp_derate_max: self.q('bat_tmax').value,
-				temp_stop: self.q('bat_tstop').value
+				temp_stop: self.q('bat_tstop').value,
+				adaptive: self.q('bat_adaptive').checked ? '1' : '0'
 			}, function(ok) {
 				if (btn)
 					btn.disabled = false;
