@@ -653,6 +653,12 @@ cycle_modem_radio() {
 		i=$((i + 1))
 	done
 
+	# --set-power-state-on restores power but leaves ModemManager's modem
+	# state 'disabled' after the low-power cycle; enable it again before
+	# waiting for QMI (the low-power path otherwise times out and stays off).
+	sleep 1
+	mmcli -m "$m_path" -e >/dev/null 2>&1 || true
+
 	# Wait until the modem answers QMI again.
 	i=0
 	while [ "$i" -lt 20 ]; do
@@ -805,11 +811,17 @@ check_and_flush_radio_cache() {
 		modem_kv=$(mmcli -m "$m_path" -K 2>/dev/null)
 
 		# 3. Baseband Operator ID check: If modem stack still holds another operator's session
-		local cached_modem_op
+		local cached_modem_op reg_state
 		cached_modem_op=$(echo "$modem_kv" | awk -F': ' '/modem.3gpp.operator-code/ {print $2}' | tr -d ' \r\n')
+		reg_state=$(echo "$modem_kv" | awk -F': ' '/modem.3gpp.registration-state/ {print $2}' | tr -d ' \r\n')
 		if [ -n "$cached_modem_op" ] && [ "$cached_modem_op" != "--" ] && [ -n "$target_op_code" ] && [ "$cached_modem_op" != "$target_op_code" ]; then
-			log "Operator mismatch in modem radio cache: modem is on '$cached_modem_op', SIM wants '$target_op_code'"
-			need_flush=1
+			if [ "$reg_state" = "roaming" ]; then
+				# The serving PLMN legitimately differs from the SIM's home PLMN.
+				log "Modem is roaming on '$cached_modem_op' (SIM home '$target_op_code'); leaving the radio cache alone."
+			else
+				log "Operator mismatch in modem radio cache: modem is on '$cached_modem_op', SIM wants '$target_op_code'"
+				need_flush=1
+			fi
 		fi
 
 		# 4. Initial EPS Bearer APN check.  An EMPTY APN is a mismatch, not an
@@ -977,9 +989,6 @@ while true; do
 					provision_network "$CARRIER_APN" "$CARRIER_IPTYPE" "$CARRIER_MODE"
 					provision_carrier_bands "$MODEM_PATH" "$CARRIER_MODE" "$CARRIER_NAME" "$OP_CODE" "$OP_NAME" "$is_jio"
 
-					LAST_OPERATOR_CODE="$OP_CODE"
-					LAST_IMSI="$IMSI"
-
 					if [ "$INITIAL_BOOT_PROVISION" = "1" ]; then
 						# Device booted up with this SIM (e.g. swapped when powered off)
 						INITIAL_BOOT_PROVISION=0
@@ -1003,6 +1012,9 @@ while true; do
 						log "Radio cache refreshed and connection restored."
 						log "========================================================"
 					fi
+
+					LAST_OPERATOR_CODE="$OP_CODE"
+					LAST_IMSI="$IMSI"
 				fi
 			fi
 		fi
