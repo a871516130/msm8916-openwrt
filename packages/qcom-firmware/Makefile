@@ -59,6 +59,12 @@ define Build/Compile
 	mkdir -p $(PKG_BUILD_DIR)/openstick-mf32
 	mcopy -i $(PKG_BUILD_DIR)/openstick-mf32-modem.bin -p -m -n -v \
 		::image/mba.mbn ::image/modem.* ::image/wcnss.* $(PKG_BUILD_DIR)/openstick-mf32
+	@# The mf32lt board runs its own modem build (MF32L_CT 20221129): the
+	@# generic openstick-mf32 set (MF32 20211106) never comes online on it
+	@# (DMS reports DeviceNotReady).  Overlay the board's own files.
+	@if [ -f $(CURDIR)/files/mf32lt-firmware.tar.gz ]; then \
+		tar xzf $(CURDIR)/files/mf32lt-firmware.tar.gz -C $(PKG_BUILD_DIR)/openstick-mf32; \
+	fi
 	mkdir -p $(PKG_BUILD_DIR)/openstick-mf601
 	mcopy -i $(PKG_BUILD_DIR)/openstick-mf601-modem.bin -p -m -n -v \
 		::image/mba.mbn ::image/modem.* ::image/wcnss.* $(PKG_BUILD_DIR)/openstick-mf601
