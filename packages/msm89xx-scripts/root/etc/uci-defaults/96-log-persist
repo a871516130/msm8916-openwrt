@@ -1,0 +1,22 @@
+#!/bin/sh
+#
+# Persist syslog to the overlay so modem crashes and driver asserts survive a
+# reboot.  /var is a symlink to /tmp on this image, so the file has to live
+# under /root (which is on the overlay).
+#
+# 512 KB is enough for a few hours of full logging and keeps the overlay small.
+#
+
+mkdir -p /root/log
+
+if [ "$(uci -q get system.@system[0].log_file)" != "/root/log/messages" ]; then
+	uci -q set system.@system[0].log_file='/root/log/messages'
+fi
+
+if [ "$(uci -q get system.@system[0].log_size)" != "512" ]; then
+	uci -q set system.@system[0].log_size='512'
+fi
+
+uci commit system
+
+exit 0

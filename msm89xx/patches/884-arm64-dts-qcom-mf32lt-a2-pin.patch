@@ -1,0 +1,20 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-mf32lt.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf32lt.dts
+@@ -358,3 +358,17 @@
+ 		opp-microvolt = <900000>;
+ 	};
+ };
++
++/*
++ * Keep the modem's A2 (BAM) power domain alive on the MF32LT board.
++ *
++ * The modem can wedge its internal A2 quiesce handshake when the AP releases
++ * the A2 power vote and then asserts a2_power.c:1189, which shows up as the
++ * modem dropping off every few minutes.  The driver turns this property into
++ * pm_runtime_forbid() on &bam_dmux, i.e. it holds power/control=on.  The cost
++ * is ~10-12 C higher idle temperature; the alternative is a modem that
++ * restarts every few minutes.
++ */
++&bam_dmux {
++	qcom,a2-pin;
++};
