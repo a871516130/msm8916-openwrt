@@ -1,0 +1,20 @@
+{
+	"luci-app-asset-ledger": {
+		"description": "Grant UCI and service control access for luci-app-asset-ledger",
+		"read": {
+			"uci": [ "asset-ledger" ],
+			"file": {
+				"/etc/init.d/asset-ledger": [ "exec" ]
+			},
+			"ubus": {
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"uci": [ "asset-ledger" ],
+			"file": {
+				"/etc/init.d/asset-ledger": [ "exec" ]
+			}
+		}
+	}
+}

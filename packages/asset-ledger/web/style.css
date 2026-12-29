@@ -1,0 +1,892 @@
+:root {
+  --bg: #0f1420;
+  --bg2: #161c2b;
+  --bg3: #1e2638;
+  --border: #2a3450;
+  --text: #e6ebf5;
+  --muted: #8a93a8;
+  --accent: #3b82f6;
+  --accent2: #2563eb;
+  --green: #22c55e;
+  --red: #ef4444;
+  --amber: #f59e0b;
+  --radius: 8px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text); font-size: 14px;
+}
+#app { display: flex; min-height: 100vh; }
+
+/* sidebar */
+.sidebar {
+  width: 220px; background: var(--bg2); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; padding: 14px 10px; position: sticky; top: 0; height: 100vh;
+}
+.brand { display: flex; gap: 10px; align-items: center; padding: 6px 10px 16px; }
+.logo { font-size: 26px; color: var(--accent); }
+.brand-title { font-weight: 700; font-size: 15px; }
+.brand-sub { color: var(--muted); font-size: 11px; }
+#nav { flex: 1; overflow-y: auto; }
+.nav-group { color: var(--muted); font-size: 11px; padding: 14px 10px 4px; letter-spacing: .5px; }
+.nav-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: none; border: none; color: var(--text); text-align: left;
+  padding: 9px 12px; border-radius: var(--radius); cursor: pointer; font-size: 14px;
+}
+.nav-item:hover { background: var(--bg3); }
+.nav-item.active { background: var(--accent2); color: #fff; }
+.sidebar-foot { padding-top: 8px; border-top: 1px solid var(--border); }
+.ver { color: var(--muted); font-size: 10px; padding: 8px 12px 0; }
+
+/* content */
+.content { flex: 1; padding: 20px 24px; overflow-x: auto; }
+h2 { margin-bottom: 16px; font-size: 20px; }
+h3 { margin-bottom: 12px; }
+
+/* cards/stats */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.card .num { font-size: 28px; font-weight: 700; }
+.card .lbl { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.card.green .num { color: var(--green); }
+.card.amber .num { color: var(--amber); }
+.card.red .num { color: var(--red); }
+.card.accent .num { color: var(--accent); }
+
+/* toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.toolbar .spacer { flex: 1; }
+/* 统计页「仅当前楼栋」开关：跟系统图当前选中楼栋一致的作用域 */
+.stats-scope { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; font-size: 13px; color: var(--muted); }
+.stats-scope input { margin: 0; cursor: pointer; }
+
+/* inputs */
+input, select, textarea {
+  background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+  border-radius: var(--radius); padding: 8px 10px; font-size: 14px; outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+textarea { resize: vertical; min-height: 60px; }
+.btn {
+  background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+  padding: 8px 14px; border-radius: var(--radius); cursor: pointer; font-size: 14px;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+/* 库存清单数量输入框（直接填写目标数量） */
+.inv-qty-input { width: 76px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); color: var(--text); font-size: 14px; }
+.inv-qty-input:focus { outline: none; border-color: var(--accent); }
+.icon-btn { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; position: relative; }
+.icon-btn::before { content: ''; position: absolute; inset: -10px; border-radius: 8px; }
+.icon-btn:hover { color: var(--text); }
+
+/* 侧栏全局搜索框（资产/库存/机柜/端口） */
+.search-wrap { display: flex; align-items: stretch; gap: 2px; margin: 8px 2px 6px; }
+.search-wrap input { flex: 1; min-width: 0; padding: 7px 9px; font-size: 13px; }
+.search-wrap .icon-btn { font-size: 15px; padding: 0 8px; }
+
+/* table */
+table { width: 100%; border-collapse: collapse; background: var(--bg2); border-radius: var(--radius); overflow: hidden; }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { background: var(--bg3); color: var(--muted); font-weight: 600; font-size: 12px; }
+tr:hover td { background: rgba(59,130,246,.06); }
+td .muted { color: var(--muted); }
+
+/* 资产台账：虚拟滚动（sticky 表头 + 上下 spacer 行） */
+.lg-search { min-width: 240px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); color: var(--text); }
+.lg-scroll { max-height: calc(100vh - 210px); min-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.lg-scroll table { border-radius: 0; }
+.lg-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--bg3); }
+.lg-table tbody tr { height: 44px; }
+.lg-table tbody tr.lg-sp td { padding: 0; border-bottom: 0; }
+.lg-table tbody tr.lg-sp:hover td { background: transparent; }
+
+/* 可视化端口映射（NetBox 风格电缆追踪） */
+.portmap-wrap { overflow-x: auto; margin: 10px 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.portmap { width: auto; border-collapse: collapse; min-width: 100%; }
+.portmap th, .portmap td { border: 1px solid var(--border); padding: 6px 8px; text-align: center; min-width: 44px; font-size: 13px; }
+.portmap .rowlabel { background: var(--bg3); color: var(--muted); font-weight: 600; text-align: left; position: sticky; left: 0; z-index: 2; min-width: 52px; }
+.portmap .porthead { background: var(--bg3); color: var(--text); font-weight: 600; }
+.portmap .porthead.conn { background: rgba(34,197,94,.12); }
+.pm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 5px; vertical-align: middle; cursor: help; }
+.portmap-sec { color: var(--muted); font-size: 12px; font-weight: 600; padding: 8px 10px 4px; letter-spacing: .5px; }
+.portmap-sec.uplink { color: var(--amber); border-top: 1px dashed var(--border); margin-top: 6px; }
+.pm-kind { display: inline-block; min-width: 16px; text-align: center; border-radius: 3px; padding: 0 4px; margin-right: 4px; font-size: 11px; font-weight: 600; background: rgba(245,158,11,.18); color: var(--amber); }
+.pm-kind.combo { background: rgba(139,92,246,.18); color: #a78bfa; }
+.pm-cell.combo { background: rgba(139,92,246,.08); }
+.pm-bus { position: relative; border-top: 2px solid var(--border); margin: 4px 0 0; padding-top: 2px; }
+.pm-bus::after { content: ''; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .5; }
+.pm-bus span { position: absolute; right: 8px; top: -12px; font-size: 10px; color: var(--muted); }
+/* 前面板式端口网格（自动换行，适配卡片宽度）；row-gap 预留 .pm-vlan 悬挂空间 */
+.pm-grid { display: flex; flex-wrap: wrap; gap: 16px 6px; padding: 10px 10px 22px; }
+.pm-cell { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 50px; height: 34px; padding: 0 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg3); font-weight: 600; font-size: 12px; color: var(--text); }
+.pm-cell.conn { border-color: var(--green); background: rgba(34,197,94,.12); }
+.pm-cell.combo { border-color: #a78bfa; }
+.pm-vlan { position: absolute; left: 0; right: 0; bottom: -14px; text-align: center; font-size: 10px; color: var(--muted); font-weight: 400; }
+.portmap .vlan { color: var(--muted); }
+.portmap .dev.conn { background: rgba(34,197,94,.07); }
+.portmap .dev .peer { color: var(--text); }
+/* ============ 交换机前面板图形（SVG） ============ */
+.sw-chassis { margin: 10px 0 16px; }
+.pmsvg { width: 100%; height: auto; display: block; }
+.pmsvg-chassis { fill: var(--bg2); stroke: var(--border); stroke-width: 1.5; }
+.pmsvg-ear { fill: var(--bg3); stroke: var(--border); stroke-width: 1; }
+.pmsvg-model { fill: var(--text); font-size: 12px; font-weight: 700; }
+.pmsvg-hled.pwr { fill: var(--green); }
+.pmsvg-hled.link { fill: var(--amber); }
+.pmsvg-glabel { font-size: 10px; font-weight: 600; fill: var(--muted); }
+.pmsvg-glabel.up { fill: var(--amber); }
+.pmsvg-glabel.down { fill: var(--accent); }
+/* 单口：格子 + LED + 接口(symbol 内容经 var(--pst) 着色) + 端口号 */
+.pmsvg-p { cursor: pointer; }
+.pmsvg-cell { fill: var(--bg3); stroke: var(--border); stroke-width: 1; transition: stroke .1s; }
+.pmsvg-p:hover .pmsvg-cell { stroke: var(--accent); }
+.pmsvg-led { fill: #3a4258; }
+.pmsvg-dot { fill: transparent; }
+.pmsvg-no { fill: var(--muted); font-size: 9px; font-weight: 600; }
+.pmsvg-jack { fill: #0d1220; stroke: var(--pst, #3a4258); stroke-width: 1; }
+.pmsvg-pin { fill: none; stroke: var(--pst, #3a4258); stroke-width: 1; }
+/* 状态着色 */
+.pmsvg-p.inuse { --pst: var(--green); }
+.pmsvg-p.inuse .pmsvg-cell { stroke: var(--green); fill: rgba(34,197,94,.10); }
+.pmsvg-p.inuse .pmsvg-led { fill: var(--green); }
+.pmsvg-p.standby .pmsvg-led { fill: var(--muted); }
+.pmsvg-p.maint { --pst: var(--amber); }
+.pmsvg-p.maint .pmsvg-cell { stroke: var(--amber); fill: rgba(245,158,11,.08); }
+.pmsvg-p.maint .pmsvg-led { fill: var(--amber); }
+.pmsvg-p.dead { --pst: var(--red); }
+.pmsvg-p.dead .pmsvg-cell { stroke: var(--red); fill: rgba(239,68,68,.08); }
+.pmsvg-p.dead .pmsvg-led { fill: var(--red); }
+/* 已连接：粗边框 + 左上角绿色连接点 */
+.pmsvg-p.conn .pmsvg-cell { stroke-width: 2; }
+.pmsvg-p.conn .pmsvg-dot { fill: var(--green); }
+/* combo（复用口）紫色标识置于状态规则之后，避免被在用/维修/报废状态色覆盖（UI 审查 M9） */
+.pmsvg-p.combo, .pmsvg-p.combo.inuse, .pmsvg-p.combo.maint, .pmsvg-p.combo.dead { --pst: #a78bfa; }
+.pmsvg-p.combo .pmsvg-cell, .pmsvg-p.combo.inuse .pmsvg-cell, .pmsvg-p.combo.maint .pmsvg-cell, .pmsvg-p.combo.dead .pmsvg-cell { stroke: #a78bfa; }
+/* 非网络口组（块10）：格子边框按类别着色，symbol 经 var(--pst) 穿透 <use> */
+.pmsvg-extra .pmsvg-cell { stroke: var(--pst, var(--border)); fill: var(--bg3); }
+.pmsvg-k { fill: #0d1220; stroke: var(--pst, var(--border)); stroke-width: 1.2; }
+.pmsvg-kd { fill: var(--pst, var(--muted)); }
+/* 摄像机机身（枪机/球机，预览 .tpl-svg 与详情 .pmsvg 共用） */
+.cam-mount { fill: #1f2937; stroke: var(--border); stroke-width: 1.2; }
+.cam-hood { fill: #1f2937; stroke: var(--border); stroke-width: 1.2; }
+.cam-shell { fill: #111827; stroke: var(--muted); stroke-width: 1.4; }
+.cam-lens { fill: #0d1220; stroke: var(--accent); stroke-width: 1.6; }
+.cam-lens-in { fill: var(--accent); opacity: .55; }
+.cam-gloss { fill: #fff; opacity: .22; }
+.connbox { display: inline-flex; align-items: center; gap: 5px; border: 1.5px solid var(--green); border-radius: 4px; padding: 2px 7px; color: var(--green); font-size: 12px; text-decoration: none; cursor: pointer; }
+.connbox:hover { background: rgba(34,197,94,.12); }
+.connbox .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
+.connbox .tail { width: 7px; height: 7px; border-right: 1.5px solid var(--green); border-bottom: 1.5px solid var(--green); border-radius: 0 0 3px 0; flex: none; }
+.portmap .portcell { cursor: pointer; }
+.portmap .portcell:hover { background: rgba(59,130,246,.08); }
+
+/* badges */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: var(--bg3); color: var(--muted); }
+.badge.green { background: rgba(34,197,94,.15); color: var(--green); }
+.badge.red { background: rgba(239,68,68,.15); color: var(--red); }
+.badge.在库 { background: rgba(34,197,94,.15); color: var(--green); }
+.badge.在用 { background: rgba(59,130,246,.15); color: var(--accent); }
+.badge.维修 { background: rgba(245,158,11,.15); color: var(--amber); }
+.badge.报废 { background: rgba(239,68,68,.15); color: var(--red); }
+.badge.备用 { background: rgba(138,147,168,.2); color: var(--muted); }
+.badge.正常 { background: rgba(34,197,94,.15); color: var(--green); }
+.badge.停电 { background: rgba(239,68,68,.15); color: var(--red); }
+.badge.异常 { background: rgba(245,158,11,.15); color: var(--amber); }
+
+/* 双电源徽章 */
+.badge.双电源 { background: rgba(139,92,246,.15); color: #a78bfa; }
+.badge.库内 { background: rgba(34,197,94,.15); color: var(--green); }
+.badge.库外 { background: rgba(245,158,11,.15); color: var(--amber); }
+
+/* 可点链接/统计数字：去默认下划线，用主题色（UI 审查 M9/5） */
+a.dev, a.st-num { text-decoration: none; }
+.st-num { color: var(--accent); font-weight: 600; }
+.st-num:hover { text-decoration: underline; }
+/* 可点元素键盘可达（div+onclick 需 tabindex/role，见 app.js） */
+.pmsvg-p:focus-visible, .connbox:focus-visible, .dash-link:focus-visible, .ledger-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pmsvg-p:focus-visible .pmsvg-cell { stroke: var(--accent); stroke-width: 2; }
+
+/* modal */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal.hidden { display: none; }
+.modal-box { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; width: min(620px, 92vw); max-height: 90vh; display: flex; flex-direction: column; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.modal-body { padding: 16px 18px; overflow-y: auto; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+
+/* form */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-field { display: flex; flex-direction: column; gap: 5px; }
+.form-field.full { grid-column: 1 / -1; }
+/* 弹窗内一组操作按钮（如楼层编辑的删除），与上方输入框留间距 */
+.form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* 上下文固定的字段提示：从台账/机柜钻进来时，安装位置/机柜已确定，不在表单内重复选择 */
+.form-field.ctx-fixed {
+  flex-direction: row; flex-wrap: wrap; align-items: center;
+  background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); padding: 9px 12px; margin-bottom: 12px; font-size: 13px;
+}
+.form-field.ctx-fixed b { color: var(--text); font-weight: 600; }
+.form-field label { color: var(--muted); font-size: 12px; }
+
+/* 安装位置五级联动（块7）：项目 › 区域 › 楼栋 › 楼层 › 安装位置 */
+.loc-chain { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.loc-chain .lc-lv { flex: 1 1 118px; min-width: 96px; }
+.loc-chain select { width: 100%; }
+.loc-chain .lc-arrow { color: var(--muted); font-size: 13px; flex: 0 0 auto; }
+.loc-chain-labels { font-size: 11px; letter-spacing: .2px; }
+
+/* hierarchy explorer */
+.hier-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: var(--bg2); padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
+.hier-item { display: flex; flex-direction: column; gap: 4px; }
+.hier-item label { color: var(--muted); font-size: 12px; }
+.hier-item select { min-width: 120px; }
+.hier-item .btn { padding: 5px 8px; }
+
+/* ledger drill-down */
+.crumb { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.crumb-sep { color: var(--muted); }
+.ledger-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.ledger-list li { display: flex; align-items: center; justify-content: space-between; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
+/* 框架式核心交换机：机箱框架 + 板卡槽位（设备详情板卡区） */
+.chassis-frame { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--bg2); margin-bottom: 8px; }
+.chassis-slot { display: flex; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+.chassis-slot:hover { border-color: var(--accent); }
+.chassis-slot-no { width: 22px; height: 22px; border-radius: 4px; background: var(--border); color: var(--text); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: 0 0 auto; }
+.chassis-slot-ico { font-size: 16px; flex: 0 0 auto; }
+.chassis-slot-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.chassis-slot-acts { display: inline-flex; gap: 6px; flex: 0 0 auto; }
+.ledger-name { cursor: pointer; font-weight: 600; }
+.ledger-name:hover { color: var(--accent); }
+.ledger-ops { display: flex; gap: 6px; }
+
+/* toast */
+.toast { position: fixed; bottom: 20px; right: 20px; background: var(--bg3); border: 1px solid var(--border); padding: 12px 18px; border-radius: var(--radius); z-index: 200; box-shadow: 0 4px 20px rgba(0,0,0,.4); }
+.toast.error { border-color: var(--red); }
+.toast.success { border-color: var(--green); }
+.toast.hidden { display: none; }
+
+.empty { color: var(--muted); text-align: center; padding: 40px; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+a.peerl { color: var(--accent); text-decoration: none; }
+a.peerl:hover { text-decoration: underline; }
+
+/* inventory grouped by system */
+.inv-groups { display: flex; flex-direction: column; gap: 14px; }
+.inv-group { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
+.inv-group-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 8px; }
+.inv-group-name { font-weight: 700; }
+.inv-group table { margin: 0; }
+.inv-group table th { background: var(--bg3); }
+.red { color: var(--red); }
+.chk { display: flex; align-items: center; gap: 6px; font-weight: 400; padding: 6px 0; }
+.chk input { width: auto; }
+.dash-warn { margin-top: 14px; padding: 10px 14px; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.45); border-radius: var(--radius); }
+.dash-legend { margin: 4px 0 10px; }
+.dash-link { color: var(--accent); cursor: pointer; }
+.dash-link:hover { text-decoration: underline; }
+.dash-detail-row > td { background: var(--bg3); padding: 10px 14px; }
+.dash-sub { font-weight: 700; margin: 8px 0 4px; }
+.dash-cab { padding: 4px 6px; }
+.dash-mini { width: auto; min-width: 360px; margin-top: 6px; }
+.dash-total > td { background: var(--bg3); }
+
+/* 结构模板：设置页可视化编辑 */
+.struct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 12px; }
+.struct-card { padding: 12px; }
+.struct-card .st-name { max-width: 210px; }
+.st-fields { border: 1px solid var(--border); border-radius: 6px; padding: 8px; background: var(--bg); }
+.st-row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+.st-row input, .st-row select { flex: 1; min-width: 0; font-size: 13px; }
+.st-row input.st-key { flex: 0 0 92px; }
+.st-row input.st-unit { flex: 0 0 58px; }
+.st-ops { display: flex; gap: 4px; flex: 0 0 auto; }
+.sp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 12px; margin-top: 8px; font-size: 13px; }
+input.ipbad { border-color: var(--red) !important; background: rgba(239,68,68,.06); }
+
+/* 表单字段分组标题（设置-表单字段 配置的分组） */
+.ff-group { grid-column: 1 / -1; margin-top: 10px; padding-bottom: 4px;
+  border-bottom: 1px solid var(--border); font-weight: 600; color: var(--accent); font-size: 13px; }
+.ff-group:first-child { margin-top: 0; }
+
+/* 模板核心字段预设 */
+.st-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 10px; margin-top: 4px; }
+.ff-preset { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ff-preset span { flex: 0 0 auto; }
+.ff-preset select, .ff-preset input { flex: 1; min-width: 0; font-size: 12px; }
+.ff-preset input[type=checkbox] { flex: 0 0 auto; width: 14px; height: 14px; }
+
+/* ============ 端口布局模板编辑器（型号复用，可视化 SVG） ============ */
+.tpl-editor { display: flex; flex-direction: column; gap: 8px; }
+.tpl-hint { color: var(--muted); font-size: 12px; }
+/* 布局：控件列在上、SVG 面板在下（弹窗内全宽，预览更清晰） */
+.tpl-layout { display: flex; flex-direction: column; gap: 10px; }
+.tpl-rows { display: flex; flex-direction: column; gap: 6px; }
+.tpl-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tpl-row select, .tpl-row input { flex: 0 0 auto; }
+.tpl-row .tpl-role { width: 66px; }
+.tpl-row .tpl-media { width: 74px; }
+.tpl-row .tpl-kind { width: 84px; }
+.tpl-row:not(.k-net) .net-only { display: none; }   /* 非网络口隐藏 角色/介质（块10） */
+.tpl-row .tpl-label { flex: 1; min-width: 90px; }
+.tpl-row .tpl-del { padding: 4px 8px; }
+.tpl-step { display: inline-flex; align-items: center; gap: 2px; }
+.tpl-step .tpl-count { width: 58px; text-align: center; }
+.tpl-step .btn { padding: 4px 7px; }
+.tpl-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tpl-total { color: var(--accent); font-size: 12px; font-weight: 600; margin-left: auto; }
+.tpl-preview { color: var(--accent); font-size: 12px; font-weight: 600; }
+/* SVG 设备前面板 */
+.tpl-svg-box { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 8px; }
+.tpl-svg { width: 100%; height: auto; display: block; }
+.tpl-svg-chassis { fill: var(--bg2); stroke: var(--border); stroke-width: 1.5; }
+.tpl-svg-ear { fill: var(--bg3); stroke: var(--border); stroke-width: 1; }
+.tpl-svg-model { fill: var(--text); font-size: 12px; font-weight: 700; }
+.tpl-svg-meta { fill: var(--muted); font-size: 9px; }
+.tpl-svg-led.pwr { fill: var(--green); }
+.tpl-svg-led.link { fill: var(--amber); }
+.tpl-svg-group { font-size: 10px; font-weight: 600; fill: var(--muted); }
+.tpl-svg-group.up { fill: var(--amber); }
+.tpl-svg-group.down { fill: var(--accent); }
+.tpl-svg-num { fill: var(--muted); font-size: 7px; }
+/* 端口模块（<symbol> 内）：默认中性边色；角色色经 CSS 变量从 <use> 继承进 shadow DOM */
+.tpl-svg-port { fill: #0d1220; stroke: var(--role-stroke, var(--border)); stroke-width: 1; }
+.tpl-svg-port-in { fill: none; stroke: var(--role-stroke, var(--border)); stroke-width: 1; }
+.tpl-svg-use.up { --role-stroke: rgba(245,158,11,.7); }
+.tpl-svg-use.down { --role-stroke: rgba(59,130,246,.6); }
+/* 接口类别（块10）：分组标签色 + symbol 颜色（CSS 变量穿透 <use> shadow） */
+.tpl-svg-group.k-door, .pmsvg-glabel.k-door { fill: var(--green); }
+.tpl-svg-group.k-video, .pmsvg-glabel.k-video { fill: #a78bfa; }
+.tpl-svg-group.k-audio, .pmsvg-glabel.k-audio { fill: var(--amber); }
+.tpl-svg-group.k-wireless, .pmsvg-glabel.k-wireless { fill: var(--accent); }
+.tpl-svg-group.k-alarm, .pmsvg-glabel.k-alarm { fill: var(--red); }
+.tpl-svg-group.k-power, .pmsvg-glabel.k-power { fill: #38bdf8; }
+.tpl-svg-group.k-io, .pmsvg-glabel.k-io { fill: var(--muted); }
+.tpl-svg-k { fill: #0d1220; stroke: var(--pst, var(--border)); stroke-width: 1.2; }
+.tpl-svg-kd { fill: var(--pst, var(--muted)); }
+.tpl-svg-use.k-door, .pmsvg-extra.k-door { --pst: var(--green); }
+.tpl-svg-use.k-video, .pmsvg-extra.k-video { --pst: #a78bfa; }
+.tpl-svg-use.k-audio, .pmsvg-extra.k-audio { --pst: var(--amber); }
+.tpl-svg-use.k-wireless, .pmsvg-extra.k-wireless { --pst: var(--accent); }
+.tpl-svg-use.k-alarm, .pmsvg-extra.k-alarm { --pst: var(--red); }
+.tpl-svg-use.k-power, .pmsvg-extra.k-power { --pst: #38bdf8; }
+.tpl-svg-use.k-io, .pmsvg-extra.k-io { --pst: var(--muted); }
+
+/* ============ 手机端适配（≤900px 抽屉式侧栏） ============ */
+.topbar { display: none; }
+#backdrop { display: none; }
+
+@media (max-width: 900px) {
+  /* 顶栏：汉堡 + 标题，固定顶部 */
+  .topbar {
+    display: flex; align-items: center; gap: 10px;
+    position: sticky; top: 0; z-index: 60;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    padding: 10px 14px; height: 50px;
+  }
+  .topbar .icon-btn { font-size: 22px; padding: 2px 6px; }
+  .topbar-title { font-weight: 700; font-size: 15px; }
+  .topbar-spacer { flex: 1; }
+
+  /* 侧栏：离屏抽屉 */
+  #app { flex-direction: column; }
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 70;
+    width: 250px; height: 100vh; height: 100dvh;
+    transform: translateX(-100%);
+    transition: transform .25s ease;
+    box-shadow: 0 0 30px rgba(0,0,0,.5);
+    padding-top: 12px;
+  }
+  #app.nav-open .sidebar { transform: translateX(0); }
+  #app.nav-open ~ #backdrop {
+    display: block; position: fixed; inset: 0; z-index: 65;
+    background: rgba(0,0,0,.5);
+  }
+
+  .content { padding: 12px 12px 40px; overflow-x: visible; }
+
+  /* 卡片更窄（手机 2 列） */
+  .cards { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .card { padding: 12px; }
+  .card .num { font-size: 22px; }
+
+  /* 表单单列 */
+  .form-grid { grid-template-columns: 1fr; gap: 10px; }
+  .form-field.full { grid-column: 1; }
+  .modal-box { width: 96vw; max-height: 92vh; }
+  .modal-body { padding: 14px; }
+  .modal-head, .modal-foot { padding: 12px 14px; }
+
+  /* 表格：横向滚动容器，不撑破 */
+  #view { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #view table { min-width: 640px; }
+  .ledger-list li { flex-wrap: wrap; gap: 8px; }
+  .toolbar { gap: 6px; }
+  .toolbar .btn { padding: 8px 12px; }
+  .struct-grid { grid-template-columns: 1fr; }
+  .dash-mini { min-width: 0; }
+
+  /* 端口格子稍小，一屏更多 */
+  .pm-cell { min-width: 42px; height: 32px; font-size: 11px; padding: 0 5px; }
+  .pm-grid { gap: 5px; padding: 8px 8px 20px; }
+  .pm-kind { font-size: 10px; padding: 0 3px; }
+
+  /* 层级选择器换行 */
+  .hier-bar { gap: 8px; }
+  .hier-item { flex: 1 1 45%; }
+  .hier-item select { min-width: 0; width: 100%; }
+
+  /* 库存/设置 tab 换行 */
+  .tabs { gap: 5px; }
+  .sp-list { grid-template-columns: 1fr; }
+
+  /* 交换机前面板已是 SVG，随容器自适应宽度，无需窄屏单独缩格 */
+  /* 机柜 U 位图：原图 330px 宽。此前 width:100% 会随容器等比拉伸——窄桌面/平板
+     （容器 700+px）下放大 2 倍，42U 行高/字号/「+」按钮全部变大、图高近 1800px
+     （用户反馈「渲染太大」）。改为保持原尺寸，仅在屏宽不足 330px 时才缩小；
+     设备名可读性由下面的 .rk-name/.rk-ip 放大字号保证（不再靠拉伸整图）。 */
+  .rack-svg { width: auto; max-width: 100%; height: auto; }
+  .rack-dev .rk-name { font-size: 15px; }
+  .rack-dev .rk-ip { font-size: 13px; }
+  .cab-elev-wrap { max-height: 70vh !important; }
+  /* 特异性 0,2,0 高于基础规则 .cab-side（0,1,0），避免被文件末尾的
+     .cab-side{max-height:420px} 覆盖，使窄屏限高真正生效 */
+  .cab-layout .cab-side { max-height: 70vh; }
+
+  /* 模板编辑器：标签在窄屏整行换行（UI 审查 6） */
+  .tpl-row-head .tpl-label { flex: 1 1 100%; }
+
+  /* 宽表首列吸顶，横向滚动时仍可对照行（UI 审查 12） */
+  #view table th:first-child, #view table td:first-child { position: sticky; left: 0; background: var(--bg2); z-index: 1; }
+}
+
+/* 真手机（≤640px）：机柜视图放不下两栏 → 回到上下堆叠，右栏不再限高 */
+@media (max-width: 640px) {
+  .cab-layout { flex-direction: column; }
+  .cab-layout .cab-side { max-height: none; width: 100%; }
+}
+
+/* ---------- 台账·安装位置：机柜画布 ---------- */
+.rack-wrap { display: flex; flex-wrap: wrap; gap: 16px; }
+.rack-card {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.rack-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rack-title { font-weight: 700; font-size: 14px; }
+.rack-head .spacer { flex: 1; }
+.rack-svg { display: block; }
+/* RackBuilder 风格机柜框架 */
+.rk-frame { fill: #2b2f38; stroke: #171a20; }
+.rk-back { fill: #20242c; stroke: #3a404c; }
+.rk-rail { fill: #3a404c; stroke: #171a20; }
+.rk-slotline { stroke: #2e333d; stroke-width: 1; }
+.rk-u { font-size: 10px; fill: #8b93a1; font-weight: 600; }
+.rack-dev { cursor: pointer; }
+/* 设备前板（机箱 + 面板 + 端口刻痕） */
+.rk-chassis { fill: #171a20; }
+.rk-face { fill: #2f333c; }
+.rk-name { font-size: 8.5px; fill: #c7cdd8; }
+.rk-led { fill: #7ac07f; }
+.rkp { fill: #4a505c; }
+.rkp.sfp { fill: #5a6270; }
+.rkp.free { fill: #454b56; }
+.rkp.up { fill: #5b7fd4; }
+.rkp.inuse { fill: #4fae62; }
+.rkp.maint { fill: #d9b36a; }
+.rkp.dead { fill: #c05555; }
+.rkp.standby { fill: #8a93a3; }
+.rack-dev:hover .rk-face { stroke: var(--accent); stroke-width: 2; }
+.rack-dev.st-在用 .rk-face { stroke: #4fae62; }
+.rack-dev.st-在库 .rk-face { stroke: #5b7fd4; }
+.rack-dev.st-备用 .rk-face { stroke: #8a93a3; }
+.rack-dev.st-维修 .rk-face { stroke: #d9b36a; }
+.rack-dev.st-报废 .rk-face { stroke: #c05555; }
+.rack-note { font-size: 11px; margin-top: 2px; }
+
+/* 机柜设备悬停提示（跟随鼠标） */
+.rack-tip {
+  position: fixed; display: none; z-index: 300; pointer-events: none;
+  background: #1c2733; color: #e8eef5; border-radius: 8px; padding: 8px 11px;
+  font-size: 12px; line-height: 1.55; max-width: 340px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.35); white-space: normal;
+}
+.rack-tip b { color: #fff; }
+
+/* ---------- 非柜装设备矢量卡片（与机柜并排） ---------- */
+.wall-wrap { display: flex; flex-wrap: wrap; gap: 12px; }
+.wall-card {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; align-items: center;
+  gap: 6px; cursor: pointer; min-width: 108px;
+}
+.wall-card:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+.wall-name { font-size: 11px; color: var(--text); text-align: center; max-width: 130px; }
+.wall-st .badge { font-size: 10px; }
+
+/* 设备矢量图标内部形状 */
+.wall-ic .di-body { fill: #e8eef5; stroke: #b9c4d0; stroke-width: 1.4; }
+.wall-ic .di-lens { fill: #d3dae3; stroke: #8d99a8; }
+.wall-ic .di-lens2 { fill: #6b7686; }
+.wall-ic .di-mount { fill: #b9c4d0; }
+.wall-ic .di-dot { fill: #6b7686; }
+.wall-ic .di-slot { fill: #fff; stroke: #a9b3c6; }
+.wall-ic .di-port { fill: #a9b3c6; }
+.wall-ic .di-led { fill: #7ac07f; }
+.wall-ic .di-bolt { fill: #d9b36a; }
+.wall-ic.st-在用 .di-body { fill: #d8f0dd; stroke: #79b489; }
+.wall-ic.st-在库 .di-body { fill: #dbe8ff; stroke: #8ba6d6; }
+.wall-ic.st-维修 .di-body { fill: #fdeccb; stroke: #d9b36a; }
+.wall-ic.st-报废 .di-body { fill: #f8d7d7; stroke: #d28a8a; }
+.wall-ic.st-备用 .di-body { fill: #e4e9f5; stroke: #a9b3c6; }
+
+/* ==================== V2 系统图 ==================== */
+.sd-wrap h2, .ledger-wrap h2, .settings-wrap h2 { margin-bottom: 14px; }
+.sd-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.sd-toolbar label { color: var(--muted); }
+.sd-toolbar select { background: var(--bg3); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; min-width: 180px; }
+#sd-diagram { overflow-x: auto; }
+.sys-svg { display: block; background: #0b1020; border: 1px solid var(--border); border-radius: var(--radius); }
+.sd-dev { cursor: pointer; }
+.sd-dev:hover rect, .sd-dev:focus rect { filter: brightness(1.3); stroke-width: 2.5; }
+.sd-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 12px; }
+.sd-lg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.sd-lg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+/* 图例里的形态小图标（枪机/半球/PDU 柜内外）：与设备图标同形状 */
+.sd-lg-ib { display: inline-flex; line-height: 0; }
+.sd-lg-ib svg { vertical-align: middle; }
+/* 图例台数：比系统名亮一档，一眼可数 */
+.sd-lg-n { font-weight: 600; font-size: 11px; color: var(--text); }
+
+/* 设备详情弹窗 */
+.dev-detail .dev-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 15px; }
+.dev-detail .dev-head .dev-ico { width: 30px; height: 26px; flex: 0 0 30px; display: inline-flex; align-items: center; }
+.dev-detail .dev-head .dev-ico svg { width: 30px; height: 26px; }
+.cab-dev-ico { width: 24px; height: 20px; flex: 0 0 24px; display: inline-flex; align-items: center; color: var(--muted); }
+.cab-dev-ico svg { width: 24px; height: 20px; }
+/* 机柜视图双栏：U 位图在左、柜内设备+操作按钮放右侧空白（页面不再纵向拉长）。
+   右栏与左栏等高限幅滚动；真手机（≤640px）放不下两栏时回到上下堆叠。 */
+.cab-layout { display: flex; gap: 16px; align-items: flex-start; }
+.cab-side { flex: 1; min-width: 0; max-height: 420px; overflow-y: auto; }
+.dev-detail .dev-meta { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.dev-detail .dev-place { padding: 8px 12px; background: var(--bg3); border-left: 3px solid var(--accent); border-radius: 4px; margin-bottom: 14px; }
+.dev-detail h4 { margin: 16px 0 8px; font-size: 14px; color: var(--text); }
+.info-tbl { width: 100%; border-collapse: collapse; }
+.info-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.info-tbl td.muted { width: 40%; }
+.muted.sm { font-size: 11px; }
+
+/* 设置 tabs + 危险区 */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tab { background: var(--bg3); color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.tab.active { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+.danger-zone { margin-top: 24px; padding: 16px; border: 1px solid var(--red); border-radius: var(--radius); background: rgba(239,68,68,.06); }
+.danger-zone h4 { color: var(--red); margin-bottom: 10px; }
+
+/* ---------- 层级结构树：系统 → 设备分类 → 模型 ---------- */
+.hier-l0, .hier-l1, .hier-l2, .hier-l3 { border:1px solid var(--border); border-radius:var(--radius); margin-bottom:8px; background:var(--bg2); }
+.hier-l1 { margin:6px 0 6px 22px; background:var(--bg3); }
+.hier-l2 { margin:6px 0 6px 18px; background:transparent; }
+.hier-l3 { margin:6px 0 6px 14px; background:transparent; border-style:dashed; }
+.hier-orphan { border-style:dashed; opacity:.9; }
+.hier-head { display:flex; align-items:center; gap:10px; padding:9px 12px; cursor:pointer; user-select:none; }
+.hier-head:hover { background:rgba(255,255,255,.04); }
+.hier-head .hier-name { font-weight:600; flex:0 0 auto; }
+.hier-l1 > .hier-head .hier-name { font-weight:500; }
+.hier-head > .hier-acts { margin-left:auto; display:flex; gap:4px; flex:0 0 auto; }
+/* 收起/展开箭头：summary 自带 ::-webkit-details-marker，统一改成自定义箭头。
+   用 ::before 放在名称左侧（树的惯例）；::after 会落在 margin-left:auto 的操作按钮之后，太靠右。 */
+.hier-head::-webkit-details-marker { display:none; }
+.hier-head::before { content:'▸'; color:var(--muted); font-size:11px; flex:0 0 auto; }
+.hier-l0[open] > .hier-head::before, .hier-l1[open] > .hier-head::before,
+.hier-l2[open] > .hier-head::before, .hier-l3[open] > .hier-head::before { content:'▾'; }
+.hier-kids { padding:2px 10px 10px 20px; border-top:1px solid var(--border); }
+.hier-row { display:flex; align-items:center; gap:8px; padding:6px 2px; border-bottom:1px dashed var(--border); }
+.hier-row:last-child { border-bottom:none; }
+.hier-row .hier-name { font-weight:500; }
+.place-jump { cursor:pointer; }
+.place-jump:hover { color:var(--accent,#60a5fa); text-decoration:underline; }
+.hier-row .hier-acts { margin-left:auto; display:flex; gap:4px; }
+/* 参数摘要：原平铺表格能一屏速览的字段（类型/厂家/端口数/速率/POE/U数/门数），
+   删表格后补回树里。flex:1 让它在窄屏下被压缩并省略号截断，不撑破一行。 */
+.hier-meta { color:var(--muted); font-size:12px; flex:1 1 auto; min-width:0;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hier-empty { color:var(--muted); font-size:12px; padding:6px 4px; }
+
+/* 搜索/表格小修 */
+#lg-q { background: var(--bg3); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; }
+
+/* V2 模型动态参数区 */
+.dyn-params { margin-top: 4px; }
+.dyn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.dyn-grid .form-field { min-width: 0; }
+
+/* V2 组件提示 */
+.comp-tip { margin-top: 10px; padding: 8px 12px; background: rgba(59,130,246,.1); border-left: 3px solid var(--accent); border-radius: 4px; font-size: 12px; color: var(--muted); }
+.comp-tip b { color: var(--text); }
+
+/* V2 交换机视图：端口前面板 */
+.pm-panel-wrap { overflow-x: auto; margin-bottom: 10px; }
+.pm-panel { background:#0d1526; border:1px solid var(--border); border-radius:6px; }
+.pm-hint { color:var(--muted); font-size:11px; margin:4px 0; }
+/* 回路表「方向」列：上级=供电来源（绿），下级=被供电（黄），与拓扑的 ▲/▼ 同色 */
+.dir-up { color:#7fd1a0; font-weight:600; }
+.dir-down { color:#fbbf24; font-weight:600; }
+.pm-lbl { fill:var(--muted); font-size:11px; }
+.pm-port { cursor: help; }
+.pm-port rect { fill:#1b2740; stroke:#3a4a6b; stroke-width:1.2; }
+.pm-port:hover rect, .pm-port:focus rect { fill:#25355a; stroke:var(--accent); }
+.pm-port.pm-inuse rect { fill:#163a24; stroke:#22c55e; }
+.pm-port.pm-maint rect { fill:#3a2a16; stroke:#f59e0b; }
+.pm-port.pm-dead rect { fill:#3a1616; stroke:#ef4444; }
+.pm-port.pm-standby rect { fill:#2a1a3a; stroke:#8b5cf6; }
+.pm-port.pm-broken rect { fill:#3a2a2a; stroke:#f97316; }
+.pm-port.pm-reserve rect { fill:#1a2a3a; stroke:#38bdf8; }
+.pm-port.pm-free rect { fill:#1b2740; stroke:#3a4a6b; }
+.pm-port .pm-sfp { fill:#0b1020; stroke:#64748b; }
+.pm-port .pm-rj { fill:#0b1020; stroke:#64748b; }
+.pm-port .pm-dot { fill:#22c55e; }
+.pm-port .pm-no { fill:var(--text); font-size:10px; }
+
+/* V2 楼层添加菜单 + 组件勾选 */
+.sd-floor { cursor: pointer; }
+.sd-floor:hover rect { fill: rgba(59,130,246,.2); }
+.sd-floor:hover text { fill: #fff; }
+.floor-menu { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.floor-menu p { margin-bottom: 4px; }
+.comp-grid { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.comp-opt { display: inline-flex; align-items: center; gap: 6px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; font-size: 12px; }
+.comp-opt input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; }
+/* 内部组件自由列表：每行 类型 + 名称/数量/参数 + 删除 */
+.comp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.comp-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 8px; }
+.comp-row select, .comp-row input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+.comp-row select { min-width: 110px; }
+.comp-row .comp-name { flex: 1; min-width: 130px; }
+.comp-row .comp-params { flex: 1.4; min-width: 140px; }
+.comp-row .comp-count { width: 72px; }
+.comp-row .btn { padding: 3px 9px; line-height: 1; }
+.comp-row-name { font-size: 12px; color: var(--text); min-width: 84px; }
+.comp-row .gen-cc-note { flex: 1; min-width: 140px; }
+.comp-row .gen-cc-count { width: 72px; }
+
+/* V2 统计页 */
+.stats-wrap h3 { margin: 20px 0 8px; font-size: 15px; }
+.dist-list { display: flex; flex-direction: column; gap: 4px; }
+.dist-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bg2); border-radius: 4px; font-size: 13px; min-height: 30px; }
+.dist-row.clickable { cursor: pointer; }
+.dist-row.clickable:hover { background: var(--bg3); }
+.dist-bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: 0.18; border-radius: 4px; }
+.dist-name { flex: 1; z-index: 1; }
+.dist-num { font-weight: bold; color: var(--accent); z-index: 1; }
+
+/* V2 统计页：楼栋块 */
+.bld-block { margin-bottom: 10px; border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+.bld-block.clickable { cursor:pointer; }
+.bld-block.clickable:hover { border-color:var(--accent); }
+.bld-head { padding:8px 12px; background:var(--bg3); font-weight:600; display:flex; justify-content:space-between; }
+.bld-block .dist-row { border-radius:0; border-bottom:1px solid var(--border); }
+
+/* 对端设备动态筛选下拉 */
+.peer-drop { position: relative; margin-top: 4px; max-height: 200px; overflow-y: auto; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; display: none; }
+.peer-drop .peer-item { padding: 7px 10px; cursor: pointer; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.peer-drop .peer-item:hover { background: var(--bg3); }
+.peer-drop .peer-empty { padding: 8px 10px; color: var(--muted); font-size: 12px; }
+.peer-drop .peer-showall { margin: 6px 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); border-style: dashed; justify-content: center; display: flex; width: calc(100% - 16px); box-sizing: border-box; }
+.peer-drop .peer-showall:hover { color: var(--text); border-color: var(--accent); }
+.peer-drop .peer-all-hint { margin: 6px 8px; text-align: center; }
+
+/* ---------- 表单校验 / 端口面板提示 ---------- */
+.form-field .req { color: var(--danger, #ef4444); }
+.form-field.error > input, .form-field.error > select, .form-field.error > textarea {
+  border-color: var(--danger, #ef4444); background: rgba(239, 68, 68, .07);
+}
+.form-field.error > input.error, .form-field.error > select.error {
+  border-color: var(--danger, #ef4444); box-shadow: 0 0 0 2px rgba(239, 68, 68, .22);
+}
+.form-field .err-tip { color: var(--danger, #ef4444); font-size: 12px; margin-top: 4px; }
+.pm-tip { font-size: 12px; color: var(--text-dim, #cbd5e1); padding: 6px 8px; display: none; }
+.pm-tip.show { display: block; background: rgba(59, 130, 246, .12); border-left: 2px solid var(--accent, #3b82f6); }
+/* 键盘可达性：焦点轮廓统一 */
+.pm-port:focus-visible, .sd-dev:focus-visible, .sd-floor:focus-visible, .sd-add:focus-visible {
+  outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px;
+}
+
+/* ---------- 骨架屏（加载态） ---------- */
+.skeleton-wrap { padding: 14px 4px; }
+.skeleton-line {
+  height: 14px; margin: 0 0 12px; border-radius: 6px;
+  background: linear-gradient(90deg, #1e2a44 25%, #2a3a5c 37%, #1e2a44 63%);
+  background-size: 400% 100%; animation: skel 1.4s ease infinite;
+}
+.skeleton-line.short { width: 60%; }
+@keyframes skel { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* ---------- 端口状态图例（颜色+明度双编码） ---------- */
+.pm-lg { font-size: 11px; margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pm-lg-item {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 9px;
+  font-size: 11px; border: 1px solid; }
+.pm-lg-item.pm-inuse { color:#4ade80; border-color:#22c55e; background:#163a24; }
+.pm-lg-item.pm-maint { color:#fbbf24; border-color:#f59e0b; background:#3a2a16; }
+.pm-lg-item.pm-dead  { color:#f87171; border-color:#ef4444; background:#3a1616; }
+.pm-lg-item.pm-standby { color:#c084fc; border-color:#8b5cf6; background:#2a1a3a; }
+.pm-lg-item.pm-broken { color:#fb923c; border-color:#f97316; background:#3a2a2a; }
+.pm-lg-item.pm-reserve { color:#7dd3fc; border-color:#38bdf8; background:#1a2a3a; }
+.pm-lg-item.pm-free  { color:#94a3b8; border-color:#3a4a6b; background:#1b2740; }
+
+/* ---------- 搜索结果弹层 ---------- */
+.search-results { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.search-hit { text-align: left; justify-content: flex-start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 导入向导 ---------- */
+.imp-tbl { border-collapse: collapse; width: 100%; margin: 8px 0; }
+.imp-tbl td { padding: 6px 10px; border-bottom: 1px solid var(--border, #e5e7eb); }
+.imp-tbl td:last-child { text-align: right; font-weight: 700; }
+
+/* ---------- 机柜视图（位置子视图 · U 位图） ---------- */
+.loc-cab-view { display: flex; flex-direction: column; gap: 10px; }
+.loc-cab-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cab-card { border: 1px solid var(--border, #e5e7eb); border-radius: 8px; overflow: hidden; }
+.cab-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; cursor: pointer; user-select: none; background: rgba(148,163,184,0.06); }
+.cab-card-head:hover { background: rgba(148,163,184,0.14); }
+.cab-name { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cab-toggle { color: #64748b; font-size: 13px; transition: transform 0.15s; }
+.cab-card-head[aria-expanded="true"] .cab-toggle { transform: rotate(90deg); }
+.cab-body { padding: 10px 12px; background: #0b1020; }
+.cab-body[hidden] { display: none; }
+.rack-wrap { overflow-x: auto; }
+.rack-svg { display: block; max-width: 100%; }
+.rack-dev { cursor: pointer; }
+.rack-dev text { pointer-events: none; }
+.rk-name { font-weight: 600; }
+.rk-ip { opacity: .85; }
+
+/* ---------- 拓扑图（链路拓扑） ---------- */
+.tp-dev-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tp-backbar { margin: 8px 0 4px; }
+.tp-chain { margin-top: 8px; }
+/* 全网拓扑：连通分量分组标题 + 孤立设备横排 */
+.tp-group-head { font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+.tp-singles { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.tp-level { display: flex; flex-direction: column; align-items: center; }
+.tp-node { background: linear-gradient(180deg, #16233c, #101a2e); border: 1px solid #2b3a55; border-radius: 10px; padding: 8px 14px; cursor: pointer; text-align: center; min-width: 120px; box-shadow: 0 2px 6px rgba(0, 0, 0, .32); transition: border-color .12s ease, box-shadow .12s ease, transform .12s ease; }
+.tp-node:hover { border-color: #3b82f6; box-shadow: 0 5px 14px rgba(0, 0, 0, .42); transform: translateY(-1px); }
+.tp-node.start { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,0.35); }
+.tp-node.bridge { border-color: #0ea5e9; background: #0b1a2e; cursor: default; }
+.tp-node.bridge .tp-tag { color: #7dd3fc; }
+.tp-tag { font-weight: 600; color: #e2e8f0; font-size: 14px; overflow-wrap: break-word; }
+.tp-sub { font-size: 11px; margin-top: 2px; overflow-wrap: break-word; }
+/* 网桥角标：经无线网桥接入的设备卡片右上角一个蓝底「📡 桥」（2026-12-15 用户定：只标图标，不渲虚拟网桥卡/虚线） */
+.tp-bridge-badge { position: absolute; top: 4px; right: 5px; z-index: 2; font-size: 9px; line-height: 1; background: #0ea5e9; color: #08101f; padding: 2px 4px; border-radius: 6px; font-weight: 700; pointer-events: none; }
+.tp-start { font-size: 10px; margin-top: 3px; color: #7fd1a0; }
+.tp-start.click { color: #60a5fa; }   /* 你点的端口：蓝色，与对端(绿)区分 */
+.tp-start.peer { color: #7fd1a0; }
+.tp-loc { font-size: 10px; margin-top: 3px; color: #94a3b8; max-width: 240px; }
+.tp-children { display: flex; gap: 24px; justify-content: center; margin-top: 0; }
+/* 端口直连（chainNodeHtml）：每端口一列（.tp-ports grid），端口桩紧贴父卡片底缘，
+   桩正下方一根独立竖线到对应子设备。无共享总线/stem——每根线只属于一个端口，单独渲染。 */
+.tp-ports { display: grid; grid-template-columns: repeat(var(--n, 1), auto); justify-content: center; gap: 20px; padding-top: 2px; }
+.tp-port-col { display: flex; flex-direction: column; align-items: center; min-width: auto; }
+.tp-port-col > .tp-pno { display: inline-flex; margin-bottom: 2px; }
+/* 系统树形拓扑：根居中，子树不重叠；滚动/缩放统一在 #tp-body（拖拽用 scrollLeft/Top），
+   .tp-pro-host 不设 overflow（避免嵌套滚动容器吃拖拽），.tp-tree 是滚动内容（显式宽高）。 */
+.tp-pro-host { overflow: visible; }
+.tp-tree { position: relative; margin: 0 auto; }
+.tp-tree-links { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; }
+/* 树节点：绝对定位卡片，按设备类型（核心/汇聚/接入/终端）配色（顶栏色条 + 悬停） */
+.tp-tcell { position: absolute; z-index: 1; }
+.tp-tcell.tl-0 { --lvc: #f472b6; --lvbg: rgba(244,114,182,.12); --lvbd: rgba(244,114,182,.45); }
+.tp-tcell.tl-1 { --lvc: #60a5fa; --lvbg: rgba(96,165,250,.12); --lvbd: rgba(96,165,250,.45); }
+.tp-tcell.tl-2 { --lvc: #34d399; --lvbg: rgba(52,211,153,.12); --lvbd: rgba(52,211,153,.45); }
+.tp-tcell.tl-3 { --lvc: #a78bfa; --lvbg: rgba(167,139,250,.12); --lvbd: rgba(167,139,250,.45); }
+/* 树卡片限宽（2026-12-11，用户反馈「卡片太长」）：卡片内容自适应但最宽 260px，
+   长文本（对端标注/位置）换行，不再被 tag/位置行撑成细长条。
+   注意：必须用 break-word 而非 anywhere——anywhere 会让 max-content 塌缩到单个字符宽，
+   卡片实测宽变成一条极窄竖条（「卡片还是长条」的根因）。 */
+.tp-tcell .tp-node { min-width: 0; width: 100%; max-width: 260px; position: relative; overflow: hidden; }
+.tp-tcell .tp-loc { max-width: 230px; }
+.tp-tcell .tp-node::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--lvc); opacity: .9; }
+.tp-tcell .tp-node:hover { border-color: var(--lvc); box-shadow: 0 6px 16px rgba(0, 0, 0, .45), 0 0 0 1px var(--lvc); }
+.tp-tcell .tp-peer { white-space: normal; overflow-wrap: break-word; text-align: center; }
+.tp-pro-lab { font-size: 9px; fill: #c7d2fe; font-weight: 600; paint-order: stroke; stroke: #0d1220; stroke-width: 2.4px; stroke-linejoin: round; }
+.tp-edge { display: flex; flex-direction: column; align-items: center; padding-top: 10px; }
+.tp-edge-label { font-size: 10px; margin-bottom: 2px; }
+/* 缩放工具条：＋－⟲ 紧挨按钮行，提示文字跟在后面 */
+.tp-zoom { display: inline-flex; gap: 4px; margin-left: 8px; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, .04); border: 1px solid #2b3a55; }
+.tp-zoom .btn { min-width: 26px; padding: 2px 8px; border-radius: 6px; background: transparent; border: 0; color: #93a4c4; }
+.tp-zoom .btn:hover { background: rgba(96, 165, 250, .16); color: #e2e8f0; }
+/* 图例：分层配色 + 链路介质（网线实线 / 光纤虚线）自解释，不必猜颜色 */
+.tp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; margin: 4px 0 6px; }
+.tp-lg { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #93a4c4; }
+.tp-lg i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.tp-lg em { width: 18px; border-top: 2px solid #60a5fa; display: inline-block; }
+.tp-lg em.dash { border-top-style: dashed; }
+.tp-lg.lab { font-weight: 600; }
+/* 可缩放容器：overflow 让 zoom 放大后能滚到边；抓手光标提示可拖动。
+   height（非 max-height）让全网拓扑的画布占满视口高度——否则容器随内容收缩，
+   宽扁树（约4:1）宽度自适应后高度只剩一半，下面留大片空白（「画布没铺满」）。 */
+#tp-body { overflow: auto; height: 80vh; min-height: 320px; cursor: grab; }
+#tp-body:active { cursor: grabbing; }
+/* 缩放只缩「图」：.tp-gzoom 承接 zoom，画布 #tp-body 尺寸恒定（缩小时不再连画布一起缩小，
+   右侧不再留一大片空白）；meta/提示条在 .tp-gzoom 之外，缩小后仍清晰可读。 */
+.tp-gzoom { display: block; }
+/* 全屏：工具栏+图整体铺满屏幕（按钮 ⛶ / Esc 退出），画布撑满剩余高度 */
+#tp-shell:fullscreen, .tp-fs-mode { background: #0b1020; padding: 12px 16px; display: flex; flex-direction: column; overflow: auto; }
+#tp-shell:fullscreen #tp-body, .tp-fs-mode #tp-body { flex: 1 1 auto; height: auto; min-height: 0; }
+/* Fullscreen API 被拒时的兜底：fixed 覆盖整个视口（不用原生全屏也能「看更全」） */
+.tp-fs-mode { position: fixed; inset: 0; z-index: 9999; }
+/* 兜底全屏期间锁住页面滚动，避免背景跟着滚 */
+body.tp-fs-lock { overflow: hidden; }
+/* 子卡片正上方的完整链路标注「本端设备 端口X ➡️ 父端设备 端口Y」：
+   单行不换行（设备名长），列宽按内容自适应，横向可滚动（配合缩放/拖动） */
+.tp-peer { font-size: 9px; color: #60a5fa; margin-top: 2px; white-space: nowrap; max-width: none; }
+/* 母卡片内的插槽行（折叠的板卡/主控板）：小 chip，点它开板卡详情，不冒泡到母卡片 */
+.tp-bays { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 4px; }
+.tp-bay { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; color: #7dd3fc;
+  border: 1px solid #1e3a5f; background: #0b1a2e; border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+.tp-bay:hover { border-color: #3b82f6; }
+.tp-baynote { color: #7dd3fc; font-size: 10px; }
+.tp-edge-line { width: 2px; height: 14px; background: #3b82f6; }
+.tp-meta { margin-bottom: 8px; }
+/* 端口无对端提示：琥珀色边框，和「链路 N 台设备」的灰字区分开（用户 2026-12-16 反馈） */
+.tp-nopeer { margin: 0 0 10px; padding: 7px 10px; border-left: 3px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.10); color: #fbbf24; font-size: 12.5px; line-height: 1.5; border-radius: 4px; }
+/* 上联/下联口：端口号 chip（每个口一个色块，多口不再逗号串连难分辨） */
+.tp-iface { font-size: 10px; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; align-items: center; }
+.tp-iface.up { color: #7fd1a0; }
+.tp-iface.down { color: #fbbf24; }
+.tp-iface-lab { white-space: nowrap; }
+.tp-pno {
+  display: inline-block; min-width: 18px; padding: 0 4px; line-height: 15px;
+  font-size: 10px; text-align: center; color: inherit;
+  border: 1px solid currentColor; border-radius: 4px; background: rgba(255, 255, 255, 0.06);
+}
+.cab-foot { padding: 4px 8px 8px; border-top: 1px solid var(--border, #e5e7eb); display: flex; justify-content: flex-end; }
+.cab-foot .btn { font-size: 11px; }
+.sd-cabblk { cursor: pointer; }
+.sd-cabblk:hover rect { filter: brightness(1.25); }
+.cab-ops .btn { font-size: 12px; }
+.cab-addmenu { display: inline-flex; gap: 8px; }
+.cab-addmenu[hidden] { display: none; }
+/* 安装位置块：标题栏点击=编辑位置；内容区只读 */
+.sd-locblk { cursor: default; }
+.sd-lochead { cursor: pointer; }
+.sd-lochead:hover rect { fill: #1b2742; }
+.rack-add { cursor: pointer; }
+.rack-add:hover circle { fill: #38bdf8; }
+.rack-rm { cursor: pointer; }
+.rack-rm:hover circle { fill: #f87171; }
+
+/* 标题栏构建号：区分浏览器缓存的旧版 app.js */
+.build-v{opacity:.55;font-size:11px;margin-left:4px;white-space:nowrap}
+
+/* bump */

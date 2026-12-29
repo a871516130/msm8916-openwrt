@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+# OpenWrt procd service for asset-ledger (uci 配置: /etc/config/asset-ledger)。
+START=99
+USE_PROCD=1
+PROG=/usr/sbin/asset-ledger
+
+start_service() {
+	local enabled listen port db
+	config_load asset-ledger
+	config_get_bool enabled main enabled 1
+	[ "$enabled" = "1" ] || return 0
+	config_get listen main listen '0.0.0.0'
+	config_get port main port '8080'
+	config_get db main db '/etc/asset-ledger/asset-ledger.db'
+	mkdir -p "$(dirname "$db")"
+
+	procd_open_instance
+	procd_set_param command "$PROG" -d "$db" -l "$listen" -p "$port"
+	# respawn <threshold> <timeout> <retry>：retry=0 无限重试（默认 5 次会在 1 小时内崩 5 次后静默停机）
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+# uci 提交 /etc/config/asset-ledger 后（LuCI 保存、reload_config 等）由 procd 自动重启
+service_triggers() {
+	procd_add_reload_trigger "asset-ledger"
+}
