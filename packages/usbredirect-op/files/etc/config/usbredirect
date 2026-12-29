@@ -1,0 +1,18 @@
+# usbredirect (reverse USB/IP) 服务端配置
+
+config server 'main'
+	# 控制通道端口（PC 主动连 OP）
+	option ctrl_port '20800'
+	# 数据端口基址（PC 每设备一个 Di = base + slot）
+	option data_port_base '20801'
+	# USB/IP 线协议端口（vhci 固定连 3240，靠 loopback IP 区分多设备）
+	option vhci_port '3240'
+	# 转发/打洞模式：OP 充当纯字节中间人（不挂 vhci）。
+	#   1 = 开启：OP 在 PC1(数据 Di) ↔ PC2(relay_port) 之间透明转发；
+	#       PC2 用 `usbip attach -r <OP_IP> -p <relay_port> -b <busid>` 接入。
+	#       OP 无需 kmod-usbip-client / vhci_hcd。
+	option relay_only '0'
+	# relay-only 模式 PC2 接入端口基址（每设备 +1，首个设备用该端口）
+	option relay_port_base '3241'
+	# PSK token 认证：pc-agent 必须携带相同 --token 才能连接；留空 = 不认证（兼容旧客户端）
+	option auth_token ''

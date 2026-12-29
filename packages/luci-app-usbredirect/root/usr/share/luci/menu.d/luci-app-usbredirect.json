@@ -1,0 +1,13 @@
+{
+    "admin/services/usbredirect": {
+        "title": "USB Redirect",
+        "order": 75,
+        "action": {
+            "type": "view",
+            "path": "usbredirect/config"
+        },
+        "depends": {
+            "acl": ["luci-app-usbredirect"]
+        }
+    }
+}

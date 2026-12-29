@@ -1,0 +1,81 @@
+#!/bin/sh /etc/rc.common
+
+START=95
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/sbin/op-server
+
+start_service() {
+	[ -x "$PROG" ] || {
+		logger -t usbredirect "op-server not found at $PROG"
+		return 1
+	}
+	# 端口/认证/模式从 UCI 读（usbredirect.main.{ctrl_port,data_port_base,vhci_port,relay_only,relay_port_base,auth_token}）
+	config_load usbredirect
+	config_get CTRL_PORT main ctrl_port 20800
+	config_get DATA_BASE main data_port_base 20801
+	config_get VHCI_PORT main vhci_port 3240
+	config_get RELAY_ONLY main relay_only 0
+	config_get RELAY_BASE main relay_port_base 3241
+	config_get AUTH_TOKEN main auth_token ""
+	ARGS="--ctrl-port $CTRL_PORT --data-port-base $DATA_BASE --vhci-port $VHCI_PORT --relay-port-base $RELAY_BASE --auth-token '$AUTH_TOKEN'"
+	[ "$RELAY_ONLY" = "1" ] && ARGS="$ARGS --relay-only"
+
+	# 防火墙放行 data/relay 端口（幂等，PC 侧接入必需；ctrl 口也一并放行）。
+	# relay-only：PC1 连 ctrl+data(Di)，PC2 连 relay_port；vhci 模式只需 ctrl+data。
+	config_load firewall
+	if ! uci -q get firewall.usbredirect_ports >/dev/null 2>&1; then
+		uci -q set firewall.usbredirect_ports=rule
+		uci -q set firewall.usbredirect_ports.name='usbredirect data/relay ports'
+		uci -q set firewall.usbredirect_ports.src='lan'
+		uci -q set firewall.usbredirect_ports.proto='tcp'
+		uci -q add_list firewall.usbredirect_ports.dest_port="$CTRL_PORT-$((DATA_BASE+15))"
+		uci -q add_list firewall.usbredirect_ports.dest_port="$RELAY_BASE-$((RELAY_BASE+15))"
+		uci -q set firewall.usbredirect_ports.target='ACCEPT'
+		uci -q commit firewall
+		/etc/init.d/firewall reload >/dev/null 2>&1
+		logger -t usbredirect "已创建防火墙放行规则 ctrl+data:$CTRL_PORT-$((DATA_BASE+15)) relay:$RELAY_BASE-$((RELAY_BASE+15))"
+	fi
+
+	procd_open_instance "$PROG"
+	procd_set_param command /bin/sh -c "exec $PROG $ARGS >> /tmp/op-server.log 2>&1"
+	procd_set_param respawn 30 5 0
+	procd_close_instance
+}
+
+stop_service() {
+	[ -x "$PROG" ] && killall op-server 2>/dev/null
+}
+
+# 主动断开所有已 attach 的 vhci 设备（op-server 收到 SIGUSR1 后逐个 usbip detach）
+detach_all() {
+	local pid
+	for pid in $(pgrep -f "$PROG" 2>/dev/null); do
+		kill -USR1 "$pid" 2>/dev/null
+	done
+	logger -t usbredirect "detach_all: 已通知 op-server 断开所有设备"
+}
+
+extra_command "detach_all" "Disconnect all attached USB devices"
+
+# 断开单个设备：<busid> 为 vhci local_busid（如 1-1），op-server 主循环读取请求文件执行
+detach_device() {
+	local busid="$1"
+	[ -n "$busid" ] || return 1
+	printf '%s' "$busid" > /tmp/op-server.detach
+	logger -t usbredirect "detach_device: 请求断开 $busid"
+}
+
+extra_command "detach_device" "Disconnect one device by local busid"
+
+# 断开打洞会话：<key> 为配对密钥（server+client 同 key，整对回收）。
+# 打洞会话无 busid，op-server 以 key: 前缀识别并从 rsess 池回收。
+detach_key() {
+	local key="$1"
+	[ -n "$key" ] || return 1
+	printf 'key:%s' "$key" > /tmp/op-server.detach
+	logger -t usbredirect "detach_key: 请求断开打洞会话 $key"
+}
+
+extra_command "detach_key" "Disconnect a punch session by pairing key"

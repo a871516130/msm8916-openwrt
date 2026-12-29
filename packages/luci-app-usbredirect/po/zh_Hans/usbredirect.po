@@ -1,0 +1,6 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-app-usbredirect\n"
+
+msgid "USB Redirect"
+msgstr "USB 重定向"

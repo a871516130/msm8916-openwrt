@@ -1,0 +1,31 @@
+{
+    "luci-app-usbredirect": {
+        "description": "Grant access to the USB redirect control",
+        "read": {
+            "file": {
+                "/sys/devices/platform/vhci_hcd.0/status": ["read"],
+                "/tmp/op-server.log": ["read"],
+                "/tmp/op-server.status": ["read"],
+                "/bin/cat": ["exec"],
+                "/usr/bin/tail": ["exec"],
+                "/bin/ls": ["exec"],
+                "/usr/bin/pgrep": ["exec"],
+                "/usr/bin/test": ["exec"],
+                "/usr/sbin/usbip": ["exec"]
+            },
+            "ubus": {
+                "service": ["list"]
+            }
+        },
+        "write": {
+            "file": {
+                "/etc/init.d/usbredirect": ["exec"],
+                "/usr/sbin/op-server": ["exec"],
+                "/usr/sbin/usbip": ["exec"]
+            },
+            "ubus": {
+                "service": ["list"]
+            }
+        }
+    }
+}
