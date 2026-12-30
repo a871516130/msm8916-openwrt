@@ -41,7 +41,7 @@ return view.extend({
 		o = s.taboption('general', widgets.NetworkSelect, 'interface', _('WAN interface'),
 			_('The logical interface whose connection is monitored (traffic counters, connection state and public address).'));
 		o.nocreate = true;
-		o.default = 'wan';
+		o.default = 'modem';
 		o.rmempty = false;
 
 		o = s.taboption('probes', form.DynamicList, 'target', _('Probe targets'),

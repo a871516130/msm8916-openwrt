@@ -290,7 +290,7 @@ msgstr "尚未测速"
 
 #: view/missingtools/overview.js:580
 msgid "Speed tests need the librespeed-cli package. Install it (opkg install librespeed-cli, or apk add librespeed-cli) to enable them."
-msgstr ""
+msgstr "测速需要 librespeed-cli 包。请先安装（opkg install librespeed-cli 或 apk add librespeed-cli）后启用。"
 
 #: view/missingtools/overview.js:592
 msgid "Speed test running…"
@@ -493,28 +493,28 @@ msgstr "IP 已变化"
 
 #: view/missingtools/overview.js:992
 msgid "clean shutdown"
-msgstr ""
+msgstr "正常关机"
 
 #: view/missingtools/overview.js:992
 msgid "unclean shutdown"
-msgstr ""
+msgstr "异常关机"
 
 #: view/missingtools/overview.js:1002
 #, javascript-format
 msgid "Traceroute (%d hops)"
-msgstr ""
+msgstr "路由追踪（%d 跳）"
 
 #: view/missingtools/overview.js:1010
 msgid "PPP log"
-msgstr ""
+msgstr "PPP 日志"
 
 #: view/missingtools/overview.js:1022
 msgid "No outages recorded."
-msgstr ""
+msgstr "暂无断线记录。"
 
 #: view/missingtools/overview.js:1028
 msgid "Type"
-msgstr ""
+msgstr "类型"
 
 #: view/missingtools/overview.js:1028
 msgid "Start"
@@ -522,15 +522,15 @@ msgstr "开始"
 
 #: view/missingtools/overview.js:1028
 msgid "End"
-msgstr ""
+msgstr "结束时间"
 
 #: view/missingtools/overview.js:1029
 msgid "Duration"
-msgstr ""
+msgstr "时长"
 
 #: view/missingtools/overview.js:1029
 msgid "Cause"
-msgstr ""
+msgstr "原因"
 
 #: view/missingtools/overview.js:1029
 msgid "Details"
@@ -538,11 +538,11 @@ msgstr "详情"
 
 #: view/missingtools/overview.js:1039
 msgid "ongoing"
-msgstr ""
+msgstr "进行中"
 
 #: view/missingtools/overview.js:1051
 msgid "No address changes recorded."
-msgstr ""
+msgstr "暂无地址变更记录。"
 
 #: view/missingtools/overview.js:1057
 msgid "Date"
@@ -550,7 +550,7 @@ msgstr "日期"
 
 #: view/missingtools/overview.js:1057
 msgid "Address"
-msgstr ""
+msgstr "地址"
 
 #: view/missingtools/overview.js:1058
 msgid "Previous"
@@ -558,27 +558,27 @@ msgstr "上一页"
 
 #: view/missingtools/overview.js:1058
 msgid "New"
-msgstr ""
+msgstr "新地址"
 
 #: view/missingtools/overview.js:1065
 msgid "IPv4 address"
-msgstr ""
+msgstr "IPv4 地址"
 
 #: view/missingtools/overview.js:1082
 msgid "Trigger"
-msgstr ""
+msgstr "触发原因"
 
 #: view/missingtools/overview.js:1084
 msgid "% of plan"
-msgstr ""
+msgstr "占签约速率 %"
 
 #: view/missingtools/overview.js:1087
 msgid "CPU avg / peak core"
-msgstr ""
+msgstr "CPU 平均 / 单核峰值"
 
 #: view/missingtools/overview.js:1096
 msgid "Scheduled"
-msgstr ""
+msgstr "计划测速"
 
 #: view/missingtools/overview.js:1096
 msgid "Manual"
@@ -590,19 +590,19 @@ msgstr "失败"
 
 #: view/missingtools/overview.js:1129
 msgid "Downloaded"
-msgstr ""
+msgstr "下载流量"
 
 #: view/missingtools/overview.js:1129
 msgid "Uploaded"
-msgstr ""
+msgstr "上传流量"
 
 #: view/missingtools/overview.js:1130
 msgid "Average speed"
-msgstr ""
+msgstr "平均速率"
 
 #: view/missingtools/overview.js:1130
 msgid "Peak speed"
-msgstr ""
+msgstr "峰值速率"
 
 #: view/missingtools/overview.js:1131
 msgid "Uptime"
@@ -610,146 +610,146 @@ msgstr "运行时间"
 
 #: view/missingtools/overview.js:1132
 msgid "Average RTT"
-msgstr ""
+msgstr "平均往返时延"
 
 #: view/missingtools/overview.js:1132
 msgid "RTT p95"
-msgstr ""
+msgstr "往返时延 P95"
 
 #: view/missingtools/overview.js:1133
 msgid "DNS avg / failed"
-msgstr ""
+msgstr "DNS 平均 / 失败次数"
 
 #: view/missingtools/overview.js:1134
 msgid "Errors / drops / CRC"
-msgstr ""
+msgstr "错误 / 丢包 / CRC"
 
 #: view/missingtools/report.js:186
 msgid "Print"
-msgstr ""
+msgstr "打印"
 
 #: view/missingtools/report.js:190
 msgid "Line quality report"
-msgstr ""
+msgstr "线路质量报告"
 
 #: view/missingtools/report.js:192
 msgid "Monthly summary of the measurements taken by this router. Select a month to get a detailed statement, for example to support a complaint to your provider, then print it."
-msgstr ""
+msgstr "本路由器每月采集数据的汇总。选择月份可生成详细清单（例如用于向运营商投诉），然后打印。"
 
 #: view/missingtools/report.js:211
 msgid "No data collected yet."
-msgstr ""
+msgstr "尚未采集到数据。"
 
 #: view/missingtools/report.js:211
 msgid "The report is not available. Is the missingtools service running and up to date?"
-msgstr ""
+msgstr "报告不可用。请确认 missingtools 服务已运行且为最新版本。"
 
 #: view/missingtools/report.js:246
 msgid "Month"
-msgstr ""
+msgstr "月份"
 
 #: view/missingtools/report.js:248
 msgid "Downtime"
-msgstr ""
+msgstr "断网时长"
 
 #: view/missingtools/report.js:249
 msgid "Outages"
-msgstr ""
+msgstr "断线次数"
 
 #: view/missingtools/report.js:250
 msgid "Outages of 1 min or more"
-msgstr ""
+msgstr "1 分钟及以上断线"
 
 #: view/missingtools/report.js:251
 msgid "Longest outage"
-msgstr ""
+msgstr "最长断线"
 
 #: view/missingtools/report.js:255
 msgid "Average speed test"
-msgstr ""
+msgstr "平均测速结果"
 
 #: view/missingtools/report.js:315
 msgid "Total downtime"
-msgstr ""
+msgstr "总断网时长"
 
 #: view/missingtools/report.js:316
 msgid "Monitored time"
-msgstr ""
+msgstr "监测时长"
 
 #: view/missingtools/report.js:321
 msgid "Number of outages"
-msgstr ""
+msgstr "断线次数"
 
 #: view/missingtools/report.js:329
 msgid "Contracted speed"
-msgstr ""
+msgstr "签约速率"
 
 #: view/missingtools/report.js:333
 msgid "Tests run"
-msgstr ""
+msgstr "测速次数"
 
 #: view/missingtools/report.js:333
 #, javascript-format
 msgid "%d failed"
-msgstr ""
+msgstr "%d 次失败"
 
 #: view/missingtools/report.js:335
 msgid "Minimum"
-msgstr ""
+msgstr "最低值"
 
 #: view/missingtools/report.js:338
 msgid "No speed tests this month."
-msgstr ""
+msgstr "本月暂无测速记录。"
 
 #: view/missingtools/report.js:341
 msgid "Average vs contracted speed"
-msgstr ""
+msgstr "平均速率与签约速率对比"
 
 #: view/missingtools/report.js:347
 msgid "Latency and packet loss"
-msgstr ""
+msgstr "时延与丢包"
 
 #: view/missingtools/report.js:358
 msgid "Traffic and line errors"
-msgstr ""
+msgstr "流量与线路错误"
 
 #: view/missingtools/report.js:362
 msgid "Router CPU average"
-msgstr ""
+msgstr "路由器 CPU 平均值"
 
 #: view/missingtools/report.js:373
 msgid "Outage list"
-msgstr ""
+msgstr "断线列表"
 
 #: view/missingtools/report.js:393
 #, javascript-format
 msgid "Statement for %s"
-msgstr ""
+msgstr "%s 月度清单"
 
 #: view/missingtools/report.js:395
 #, javascript-format
 msgid "Generated on %s"
-msgstr ""
+msgstr "生成于 %s"
 
 #: view/missingtools/report.js:401
 msgid "Measurements were taken from the customer router every second towards several independent hosts on the Internet. An outage is recorded when all of them stop answering for several consecutive seconds."
-msgstr ""
+msgstr "数据由用户路由器每秒向多个独立的互联网主机探测采集。当所有目标连续数秒均无响应时记为一次断网。"
 
 #: view/missingtools/settings.js:25
 msgid "General"
-msgstr ""
+msgstr "常规"
 
 #: view/missingtools/settings.js:26
 msgid "Probes"
-msgstr ""
+msgstr "探测"
 
 #: view/missingtools/settings.js:27
 msgid "Storage"
-msgstr ""
+msgstr "存储"
 
 #: view/missingtools/settings.js:29
 msgid "Notifications"
-msgstr ""
+msgstr "通知"
 
 #: view/missingtools/settings.js:31
 msgid "Enable"
@@ -757,244 +757,244 @@ msgstr "开启"
 
 #: view/missingtools/settings.js:41
 msgid "WAN interface"
-msgstr ""
+msgstr "WAN 接口"
 
 #: view/missingtools/settings.js:42
 msgid "The logical interface whose connection is monitored (traffic counters, connection state and public address)."
-msgstr ""
+msgstr "要监测连接状态的逻辑接口（流量统计、连接状态和公网地址）。"
 
 #: view/missingtools/settings.js:47
 msgid "Probe targets"
-msgstr ""
+msgstr "探测目标"
 
 #: view/missingtools/settings.js:48
 msgid "IP addresses pinged once per second to measure latency, jitter and packet loss. The special value \"gateway\" is resolved automatically to the provider-side address of the connection. Internet outages are detected when all targets other than the gateway stop answering."
-msgstr ""
+msgstr "每秒 ping 一次以测量时延、抖动和丢包的 IP 地址。特殊值 \"gateway\" 会自动解析为对端运营商网关地址；当除网关外的所有目标都停止响应时判定为互联网断线。"
 
 #: view/missingtools/settings.js:53
 msgid "Outage threshold"
-msgstr ""
+msgstr "断线判定阈值"
 
 #: view/missingtools/settings.js:54
 msgid "Number of consecutive seconds with every probe lost before an internet outage is recorded."
-msgstr ""
+msgstr "所有探测连续丢失多少秒后才记录为一次互联网断线。"
 
 #: view/missingtools/settings.js:59
 msgid "Packet loss threshold"
-msgstr ""
+msgstr "丢包阈值"
 
 #: view/missingtools/settings.js:60
 msgid "Packet loss, in percent over 60 seconds on the reference targets, above which a degraded-line event is recorded."
-msgstr ""
+msgstr "参考目标在 60 秒内的丢包百分比，超过该值则记录一次线路质量下降事件。"
 
 #: view/missingtools/settings.js:65
 msgid "IPv6 interface"
-msgstr ""
+msgstr "IPv6 接口"
 
 #: view/missingtools/settings.js:66
 msgid "The logical interface that holds the delegated IPv6 prefix, used to record prefix changes. Leave empty to use the WAN interface name followed by 6 if it exists."
-msgstr ""
+msgstr "持有下发 IPv6 前缀的逻辑接口，用于记录前缀变化。留空则自动使用 WAN 接口名加 6（若存在）。"
 
 #: view/missingtools/settings.js:70
 msgid "Measure DNS response time"
-msgstr ""
+msgstr "测量 DNS 响应时间"
 
 #: view/missingtools/settings.js:71
 msgid "Periodically look up a few host names and record how long the resolver takes to answer."
-msgstr ""
+msgstr "定期查询若干域名并记录解析服务器响应时间。"
 
 #: view/missingtools/settings.js:75
 msgid "DNS server"
-msgstr ""
+msgstr "DNS 服务器"
 
 #: view/missingtools/settings.js:76
 msgid "Resolver whose response time is measured. Leave empty to use the router's own resolver (127.0.0.1)."
-msgstr ""
+msgstr "要测量响应时间的解析服务器。留空则使用路由器自身解析（127.0.0.1）。"
 
 #: view/missingtools/settings.js:82
 msgid "DNS names"
-msgstr ""
+msgstr "DNS 域名"
 
 #: view/missingtools/settings.js:83
 msgid "Host names looked up in turn on the DNS server. If empty: openwrt.org, wikipedia.org and example.com."
-msgstr ""
+msgstr "在 DNS 服务器上轮流查询的域名。留空则使用 openwrt.org、wikipedia.org 和 example.com。"
 
 #: view/missingtools/settings.js:89
 msgid "DNS interval"
-msgstr ""
+msgstr "DNS 查询间隔"
 
 #: view/missingtools/settings.js:90
 msgid "Seconds between two DNS lookups."
-msgstr ""
+msgstr "两次 DNS 查询之间的秒数。"
 
 #: view/missingtools/settings.js:96
 msgid "Data directory"
-msgstr ""
+msgstr "数据目录"
 
 #: view/missingtools/settings.js:97
 msgid "Where the history is stored. The default is persistent flash storage; samples are written only once per hour to limit flash wear."
-msgstr ""
+msgstr "历史数据的存储位置。默认为持久化闪存；每小时仅写入一次以减少闪存磨损。"
 
 #: view/missingtools/settings.js:101
 msgid "Hourly data retention"
-msgstr ""
+msgstr "小时数据保留天数"
 
 #: view/missingtools/settings.js:102
 msgid "Days of hourly samples to keep."
-msgstr ""
+msgstr "小时采样数据保留的天数。"
 
 #: view/missingtools/settings.js:107
 msgid "Daily data retention"
-msgstr ""
+msgstr "每日数据保留天数"
 
 #: view/missingtools/settings.js:108
 msgid "Days of daily summaries to keep."
-msgstr ""
+msgstr "每日汇总数据保留的天数。"
 
 #: view/missingtools/settings.js:113
 msgid "Schedule"
-msgstr ""
+msgstr "计划任务"
 
 #: view/missingtools/settings.js:114
 msgid "Local times of day for automatic speed tests, separated by spaces, for example \"03:30 15:30\". Leave empty to disable scheduled tests. Requires the librespeed-cli package."
-msgstr ""
+msgstr "自动测速的本地时间，以空格分隔，例如 \"03:30 15:30\"。留空则关闭计划测速。需要 librespeed-cli 包。"
 
 #: view/missingtools/settings.js:124
 msgid "Expected times in HH:MM format, separated by spaces"
-msgstr ""
+msgstr "请填写 HH:MM 格式的时间，以空格分隔"
 
 #: view/missingtools/settings.js:129
 msgid "Test duration"
-msgstr ""
+msgstr "测速时长"
 
 #: view/missingtools/settings.js:130
 msgid "Seconds spent on each of the download and upload phases. Note that on a multi-gigabit line each test can transfer several GB of data."
-msgstr ""
+msgstr "下载和上传阶段各自持续的秒数。注意在千兆以上线路中，单次测速可能消耗数 GB 流量。"
 
 #: view/missingtools/settings.js:135
 msgid "Parallel connections"
-msgstr ""
+msgstr "并发连接数"
 
 #: view/missingtools/settings.js:136
 msgid "Number of simultaneous connections used by the test."
-msgstr ""
+msgstr "测速时使用的并发连接数量。"
 
 #: view/missingtools/settings.js:141
 msgid "Server ID"
-msgstr ""
+msgstr "服务器 ID"
 
 #: view/missingtools/settings.js:142
 msgid "Optional LibreSpeed server ID. Leave empty to pick the closest server automatically."
-msgstr ""
+msgstr "可选的 LibreSpeed 服务器 ID。留空则自动选择最近的服务器。"
 
 #: view/missingtools/settings.js:146
 msgid "Contracted download speed (Mbit/s)"
-msgstr ""
+msgstr "签约下行速率 (Mbit/s)"
 
 #: view/missingtools/settings.js:147
 msgid "The download speed of your subscription. Speed tests are compared with it. Leave empty if unknown."
-msgstr ""
+msgstr "套餐签约的下行速率，测速结果将与之对比。不清楚可留空。"
 
 #: view/missingtools/settings.js:152
 msgid "Contracted upload speed (Mbit/s)"
-msgstr ""
+msgstr "签约上行速率 (Mbit/s)"
 
 #: view/missingtools/settings.js:153
 msgid "The upload speed of your subscription. Speed tests are compared with it. Leave empty if unknown."
-msgstr ""
+msgstr "套餐签约的上行速率，测速结果将与之对比。不清楚可留空。"
 
 #: view/missingtools/settings.js:158
 msgid "Notification URL"
-msgstr ""
+msgstr "通知地址"
 
 #: view/missingtools/settings.js:159
 msgid "Where to send notifications: an ntfy topic URL (for example https://ntfy.sh/my-topic) or a webhook URL. Leave empty to disable notifications. Requires curl."
-msgstr ""
+msgstr "通知发送目标：ntfy 主题地址（例如 https://ntfy.sh/my-topic）或 Webhook 地址。留空则关闭通知。需要 curl。"
 
 #: view/missingtools/settings.js:167
 msgid "Expected an http:// or https:// URL"
-msgstr ""
+msgstr "请填写 http:// 或 https:// 开头的地址"
 
 #: view/missingtools/settings.js:170
 msgid "Notification type"
-msgstr ""
+msgstr "通知类型"
 
 #: view/missingtools/settings.js:172
 msgid "Webhook (JSON)"
-msgstr ""
+msgstr "Webhook (JSON)"
 
 #: view/missingtools/settings.js:175
 msgid "Access token"
-msgstr ""
+msgstr "访问令牌"
 
 #: view/missingtools/settings.js:176
 msgid "Optional. Sent as a bearer token in the Authorization header."
-msgstr ""
+msgstr "可选，将作为 Authorization 头中的 Bearer 令牌发送。"
 
 #: view/missingtools/settings.js:180
 msgid "Message language"
-msgstr ""
+msgstr "消息语言"
 
 #: view/missingtools/settings.js:185
 msgid "Minimum outage"
-msgstr ""
+msgstr "最短断线时长"
 
 #: view/missingtools/settings.js:186
 msgid "Seconds. Only outages at least this long are notified, when the connection is restored."
-msgstr ""
+msgstr "单位秒。仅当断线时长达到该值，且连接恢复时才发送通知。"
 
 #: view/missingtools/settings.js:191
 msgid "Notify packet loss"
-msgstr ""
+msgstr "丢包告警"
 
 #: view/missingtools/settings.js:192
 msgid "Also notify when the line was degraded by packet loss."
-msgstr ""
+msgstr "线路因丢包导致质量下降时也发送通知。"
 
 #: view/missingtools/settings.js:195
 msgid "Slow speed test alert"
-msgstr ""
+msgstr "低速测速告警"
 
 #: view/missingtools/settings.js:196
 msgid "Notify when a speed test is below this percentage of the contracted speed. 0 disables the alert. Requires the contracted speed."
-msgstr ""
+msgstr "当测速结果低于签约速率的该百分比时发送通知。0 表示关闭告警。需先设置签约速率。"
 
 #: view/missingtools/settings.js:201
 msgid "Notify monitoring gaps"
-msgstr ""
+msgstr "监测中断通知"
 
 #: view/missingtools/settings.js:202
 msgid "Notify at startup when the router or the service was down for a while."
-msgstr ""
+msgstr "路由器或服务停机一段时间后启动时发送通知。"
 
 #: view/missingtools/settings.js:205
 msgid "Test"
-msgstr ""
+msgstr "测试"
 
 #: view/missingtools/settings.js:215
 msgid "Notifications are disabled: set a notification URL, save and apply the settings first."
-msgstr ""
+msgstr "通知未启用：请先填写通知地址并保存应用设置。"
 
 #: view/missingtools/settings.js:217
 msgid "Notifications are not available: curl is not installed."
-msgstr ""
+msgstr "通知不可用：未安装 curl。"
 
 #: view/missingtools/settings.js:219
 #, javascript-format
 msgid "Unable to send the test notification: %s"
-msgstr ""
+msgstr "无法发送测试通知：%s"
 
 #: view/missingtools/settings.js:221
 msgid "Test notification queued. It should arrive within a minute."
-msgstr ""
+msgstr "测试通知已加入队列，一分钟内应可收到。"
 
 #: view/missingtools/settings.js:226
 msgid "Send test notification"
-msgstr ""
+msgstr "发送测试通知"
 
 #: view/missingtools/settings.js:228
 msgid "Save and apply the settings first: the test uses the saved configuration."
-msgstr ""
+msgstr "请先保存并应用设置：测试使用已保存的配置。"
 
 #: root/usr/share/luci/menu.d/luci-app-missingtools.json:1
 msgid "Report"
@@ -1006,142 +1006,142 @@ msgstr "设置"
 
 #: view/missingtools/overview.js:341
 msgid "Missing Tools"
-msgstr ""
+msgstr "线路质量工具"
 
 #: view/missingtools/settings.js:19
 msgid "Configure the network quality monitor: which interface and hosts to probe, where to store the history, when to run speed tests and whether to watch the Wi-Fi channels."
-msgstr ""
+msgstr "配置网络质量监测：探测的接口与目标、历史数据存储位置、测速计划以及是否监测 Wi-Fi 信道。"
 
 #: view/missingtools/settings.js:32
 msgid "Run the network quality collector."
-msgstr ""
+msgstr "启用网络质量采集服务。"
 
 #: view/missingtools/settings.js:36
 msgid "Wi-Fi channel analysis"
-msgstr ""
+msgstr "Wi-Fi 信道分析"
 
 #: view/missingtools/settings.js:37
 msgid "Record how busy the Wi-Fi channels in use are, and allow manual scans of the neighbouring networks."
-msgstr ""
+msgstr "记录当前使用 Wi-Fi 信道的繁忙程度，并支持手动扫描周边网络。"
 
 #: view/missingtools/wifi.js:78
 msgid "Wi-Fi channel analysis is turned off in the settings."
-msgstr ""
+msgstr "Wi-Fi 信道分析已在设置中关闭。"
 
 #: view/missingtools/wifi.js:79
 msgid "Wi-Fi channel analysis needs the iw tool, which is not installed."
-msgstr ""
+msgstr "Wi-Fi 信道分析需要 iw 工具，但当前未安装。"
 
 #: view/missingtools/wifi.js:80
 msgid "No Wi-Fi access point is active on this router."
-msgstr ""
+msgstr "本路由器上没有启用的 Wi-Fi 接入点。"
 
 #: view/missingtools/wifi.js:81
 #, javascript-format
 msgid "The Wi-Fi driver is not answering. The collector stopped asking it and will try again in %d s. The WAN monitoring is not affected."
-msgstr ""
+msgstr "Wi-Fi 驱动无响应，采集器已暂停查询并将在 %d 秒后重试。WAN 监测不受影响。"
 
 #: view/missingtools/wifi.js:82
 msgid "Waiting for the first data from the Wi-Fi driver."
-msgstr ""
+msgstr "等待 Wi-Fi 驱动的首批数据。"
 
 #: view/missingtools/wifi.js:85
 msgid "The iw command returned an error."
-msgstr ""
+msgstr "iw 命令返回错误。"
 
 #: view/missingtools/wifi.js:90
 msgid "A scan is already running."
-msgstr ""
+msgstr "已有扫描正在进行。"
 
 #: view/missingtools/wifi.js:91
 msgid "A speed test is running: scan again when it is over."
-msgstr ""
+msgstr "正在测速，请测速结束后再扫描。"
 
 #: view/missingtools/wifi.js:92
 #, javascript-format
 msgid "Only one scan per minute: try again in %d s."
-msgstr ""
+msgstr "每分钟仅允许一次扫描，请 %d 秒后重试。"
 
 #: view/missingtools/wifi.js:93
 msgid "The Wi-Fi driver is not answering: try again later."
-msgstr ""
+msgstr "Wi-Fi 驱动无响应，请稍后重试。"
 
 #: view/missingtools/wifi.js:94
 msgid "No access point is active on this band."
-msgstr ""
+msgstr "该频段没有启用的接入点。"
 
 #: view/missingtools/wifi.js:95
 msgid "The list of channels of this band could not be read."
-msgstr ""
+msgstr "无法读取该频段的信道列表。"
 
 #: view/missingtools/wifi.js:96
 msgid "The scan did not finish in time."
-msgstr ""
+msgstr "扫描超时未完成。"
 
 #: view/missingtools/wifi.js:97
 #, javascript-format
 msgid "The scan failed: %s"
-msgstr ""
+msgstr "扫描失败：%s"
 
 #: view/missingtools/wifi.js:100
 msgid "Scanning is not available."
-msgstr ""
+msgstr "当前无法扫描。"
 
 #: view/missingtools/wifi.js:156
 msgid "Channel occupancy"
-msgstr ""
+msgstr "信道占用率"
 
 #: view/missingtools/wifi.js:187
 msgid "(hidden)"
-msgstr ""
+msgstr "（隐藏）"
 
 #: view/missingtools/wifi.js:217
 msgid "No suggestion: the list of usable channels could not be read."
-msgstr ""
+msgstr "无法给出建议：未能读取可用信道列表。"
 
 #: view/missingtools/wifi.js:219
 msgid "none"
-msgstr ""
+msgstr "无"
 
 #: view/missingtools/wifi.js:222
 #, javascript-format
 msgid "Channel %d would be better than channel %d."
-msgstr ""
+msgstr "信道 %d 比当前信道 %d 更合适。"
 
 #: view/missingtools/wifi.js:223
 #, javascript-format
 msgid "Interference from neighbouring networks: %s instead of %s, with %d overlapping networks instead of %d."
-msgstr ""
+msgstr "周边网络干扰：%s（当前 %s），重叠网络 %d 个（当前 %d 个）。"
 
 #: view/missingtools/wifi.js:227
 msgid "This channel needs radar detection (DFS): the radio listens for at least a minute before transmitting on it, and has to leave it if radar shows up."
-msgstr ""
+msgstr "该信道需要雷达检测（DFS）：射频需先监听至少一分钟才能发射，若检测到雷达则必须立即撤离。"
 
 #: view/missingtools/wifi.js:229
 msgid "The channel is not changed automatically."
-msgstr ""
+msgstr "不会自动切换信道。"
 
 #: view/missingtools/wifi.js:232
 #, javascript-format
 msgid "No change needed: no other network overlaps channel %d."
-msgstr ""
+msgstr "无需调整：没有其他网络与信道 %d 重叠。"
 
 #: view/missingtools/wifi.js:235
 #, javascript-format
 msgid "No change needed: no other channel is at least 6 dB better than channel %d (interference %s, %d overlapping networks)."
-msgstr ""
+msgstr "无需调整：没有其他信道比信道 %d 优 6 dB 以上（干扰 %s，重叠网络 %d 个）。"
 
 #: view/missingtools/wifi.js:240
 msgid "On 2.4 GHz only channels 1, 6 and 11 with 20 MHz are compared."
-msgstr ""
+msgstr "2.4 GHz 仅比较 20 MHz 下的信道 1、6、11。"
 
 #: view/missingtools/wifi.js:249
 msgid "No network found."
-msgstr ""
+msgstr "未发现网络。"
 
 #: view/missingtools/wifi.js:253
 msgid "Network"
-msgstr ""
+msgstr "网络"
 
 #: view/missingtools/wifi.js:253
 msgid "Channel"
@@ -1157,15 +1157,15 @@ msgstr "信号"
 
 #: view/missingtools/wifi.js:255
 msgid "Utilisation"
-msgstr ""
+msgstr "占用率"
 
 #: view/missingtools/wifi.js:255
 msgid "Own"
-msgstr ""
+msgstr "自身"
 
 #: view/missingtools/wifi.js:276
 msgid "Comparison of the channels"
-msgstr ""
+msgstr "信道对比"
 
 #: view/missingtools/wifi.js:279
 msgid "Interference"
@@ -1173,19 +1173,19 @@ msgstr "干扰"
 
 #: view/missingtools/wifi.js:280
 msgid "Networks"
-msgstr ""
+msgstr "网络数"
 
 #: view/missingtools/wifi.js:281
 msgid "Busy during the scan"
-msgstr ""
+msgstr "扫描期间繁忙"
 
 #: view/missingtools/wifi.js:281
 msgid "DFS"
-msgstr ""
+msgstr "DFS"
 
 #: view/missingtools/wifi.js:285
 msgid "current"
-msgstr ""
+msgstr "当前"
 
 #: view/missingtools/wifi.js:320
 msgid "Wi-Fi channels"
@@ -1193,27 +1193,27 @@ msgstr "Wi-Fi 信道"
 
 #: view/missingtools/wifi.js:444
 msgid "The driver of this radio does not report how busy the channel is."
-msgstr ""
+msgstr "该无线驱动不报告信道繁忙程度。"
 
 #: view/missingtools/wifi.js:451
 msgid "Transmitted"
-msgstr ""
+msgstr "发送"
 
 #: view/missingtools/wifi.js:452
 msgid "Received"
-msgstr ""
+msgstr "接收"
 
 #: view/missingtools/wifi.js:453
 msgid "Rest of the busy time"
-msgstr ""
+msgstr "其余繁忙时间"
 
 #: view/missingtools/wifi.js:454
 msgid "Share of time over %d s, measured on the primary 20 MHz channel only."
-msgstr ""
+msgstr "在 %d 秒内的时间占比，仅基于主 20 MHz 信道测量。"
 
 #: view/missingtools/wifi.js:463
 msgid "Scanning…"
-msgstr ""
+msgstr "扫描中…"
 
 #: view/missingtools/wifi.js:463
 msgid "Scan"
@@ -1221,11 +1221,11 @@ msgstr "扫描"
 
 #: view/missingtools/wifi.js:469
 msgid "Channel in use"
-msgstr ""
+msgstr "当前信道"
 
 #: view/missingtools/wifi.js:473
 msgid "Frequencies"
-msgstr ""
+msgstr "频率"
 
 #: view/missingtools/wifi.js:474
 msgid "Noise"
@@ -1233,28 +1233,28 @@ msgstr "噪声"
 
 #: view/missingtools/wifi.js:477
 msgid "Channel busy now"
-msgstr ""
+msgstr "当前信道繁忙度"
 
 #: view/missingtools/wifi.js:479
 msgid "Neighbouring networks"
-msgstr ""
+msgstr "周边网络"
 
 #: view/missingtools/wifi.js:480
 msgid "A scan lists the networks around and compares the channels. It only runs when you ask for it."
-msgstr ""
+msgstr "扫描会列出周边网络并对比信道，仅在手动触发时运行。"
 
 #: view/missingtools/wifi.js:490
 #, javascript-format
 msgid "Scan the %s band"
-msgstr ""
+msgstr "扫描 %s 频段"
 
 #: view/missingtools/wifi.js:491
 msgid "Wi-Fi on this band may pause for a few seconds while the radio listens on the other channels."
-msgstr ""
+msgstr "射频监听其他信道时，该频段的 Wi-Fi 可能暂停数秒。"
 
 #: view/missingtools/wifi.js:492
 msgid "On a DFS channel the clients may briefly disconnect."
-msgstr ""
+msgstr "在 DFS 信道上客户端可能会短暂断连。"
 
 #: view/missingtools/wifi.js:494
 msgid "Cancel"
@@ -1263,21 +1263,21 @@ msgstr "取消"
 #: view/missingtools/wifi.js:524
 #, javascript-format
 msgid "Unable to start the scan: %s"
-msgstr ""
+msgstr "无法启动扫描：%s"
 
 #: view/missingtools/wifi.js:542
 #, javascript-format
 msgid "Scan of %s"
-msgstr ""
+msgstr "%s 扫描结果"
 
 #: view/missingtools/wifi.js:546
 msgid "★ marks your own networks; the shaded area is the channel in use."
-msgstr ""
+msgstr "★ 表示自家网络；阴影区域为当前使用的信道。"
 
 #: view/missingtools/wifi.js:570
 msgid "Busy"
-msgstr ""
+msgstr "繁忙"
 
 #: view/missingtools/wifi.js:585
 msgid "Busy peak"
-msgstr ""
+msgstr "繁忙峰值"
