@@ -403,11 +403,23 @@ msgstr "应用"
 msgid "Only checked bands are allowed; the modem will not camp on unchecked bands."
 msgstr "只有勾选的频段会被允许使用；未勾选的频段 modem 不会驻留。"
 
+msgid "Runtime band status and a temporary band preference (lost on modem restart)."
+msgstr "显示当前运行态频段，并可临时勾选允许使用的 LTE 频段（modem 重启后失效）。"
+
+msgid "Temporary LTE band preference"
+msgstr "临时 LTE 频段偏好（运行期，重启失效）"
+
+msgid "Runtime only: only checked bands are allowed, effective immediately without reboot, but reset when the modem restarts to the persistent NV 6828 setting. For a permanent change, use 'Persistent LTE band capability' below."
+msgstr "仅本次运行期生效：只驻留勾选的频段，立即生效、无需重启，但 modem 重启后会恢复为 NV 6828 的持久设置。要永久修改，请使用下方「持久 LTE 频段能力」。"
+
 msgid "The SIM is being identified; refresh in a few seconds."
 msgstr "正在识别 SIM 卡，请过几秒刷新页面。"
 
 msgid "Band capability (NV 6828)"
 msgstr "频段能力 (NV 6828)"
+
+msgid "Persistent LTE band set stored in NV 6828 and EFS."
+msgstr "持久生效的 LTE 频段集合，保存在 NV 6828 并同步到 EFS，重启不丢失。"
 
 msgid "Capability mask"
 msgstr "能力掩码"
@@ -418,8 +430,14 @@ msgstr "允许的 LTE 频段"
 msgid "LTE band capability"
 msgstr "LTE 频段能力"
 
+msgid "Persistent LTE band capability"
+msgstr "持久 LTE 频段能力（NV 6828，重启保留）"
+
 msgid "Writes NV 6828, syncs EFS and restarts the modem. Bands the modem firmware does not know cannot be enabled."
 msgstr "写入 NV 6828，同步 EFS 并重启 modem。modem 固件不支持的频段无法开启。"
+
+msgid "Writes NV 6828, syncs EFS and restarts the modem; persists across reboots, and bands the modem firmware does not know cannot be enabled. For a temporary test without reboot, use 'Temporary LTE band preference' above."
+msgstr "写入 NV 6828、同步 EFS 并重启 modem，重启后依然保留；modem 固件不支持的频段无法开启。仅做临时测试、不想重启 modem，可用上方「临时 LTE 频段偏好」。"
 
 msgid "Current APN"
 msgstr "当前 APN"
