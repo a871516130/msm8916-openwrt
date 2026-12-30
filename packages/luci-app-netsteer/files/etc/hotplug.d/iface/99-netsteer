@@ -1,12 +1,27 @@
 #!/bin/sh
-# 链路事件重应用 (pppoe-wan 重拨后队列重建, sysfs 复位)
+# 链路事件重应用 (接口重建后队列 sysfs 复位)
 [ "$ACTION" = ifup ] || exit 0
+
+dev="$(uci -q get "network.$INTERFACE.device" 2>/dev/null)"
+[ -n "$dev" ] || dev="$(uci -q get "network.$INTERFACE.ifname" 2>/dev/null)"
+
+match=0
 case "$INTERFACE" in
 	wan|pppoe-wan|lan)
-		# 保持异步。退出码不回传到 hotplug; 失败只记日志。
-		( /usr/bin/netsteer-apply >/dev/null 2>&1 || logger -t netsteer "hotplug apply 失败" ) &
-		/usr/bin/netsteer-qos reapply >/dev/null 2>&1 &
-		/usr/bin/netsteer-bulk reapply >/dev/null 2>&1 &
+		match=1
 		;;
 esac
+# 蜂窝 WAN (如 modem -> wwan0) 以及任何在 netsteer 配置里登记的接口,
+# 在 ifup 时都要立刻重应用, 不必等 netsteer-check 的分钟级自愈。
+if [ "$match" = 0 ] && [ -n "$dev" ] &&
+   uci -q show netsteer 2>/dev/null | grep -q "iface='$dev'"; then
+	match=1
+fi
+[ "$match" = 1 ] || exit 0
+
+# 保持异步。退出码不回传到 hotplug; 失败只记日志。
+( /usr/bin/netsteer-apply >/dev/null 2>&1 || logger -t netsteer "hotplug apply 失败" ) &
+/usr/bin/netsteer-qos reapply >/dev/null 2>&1 &
+/usr/bin/netsteer-bulk reapply >/dev/null 2>&1 &
+
 exit 0
