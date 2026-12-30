@@ -1,0 +1,1282 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#: view/missingtools/overview.js:90
+#, javascript-format
+msgid "%d s"
+msgstr ""
+
+#: view/missingtools/overview.js:98
+#, javascript-format
+msgid "%d d"
+msgstr ""
+
+#: view/missingtools/overview.js:98
+#, javascript-format
+msgid "%d h"
+msgstr ""
+
+#: view/missingtools/overview.js:101
+#, javascript-format
+msgid "%d min"
+msgstr ""
+
+#: view/missingtools/overview.js:284
+msgid "Line hang-up"
+msgstr ""
+
+#: view/missingtools/overview.js:285
+msgid "Closed by the provider"
+msgstr ""
+
+#: view/missingtools/overview.js:286
+msgid "No reply to keepalive"
+msgstr ""
+
+#: view/missingtools/overview.js:287
+msgid "Restarted locally"
+msgstr ""
+
+#: view/missingtools/overview.js:288
+msgid "Authentication failed"
+msgstr ""
+
+#: view/missingtools/overview.js:289
+msgid "No answer from the provider (PADO)"
+msgstr ""
+
+#: view/missingtools/overview.js:290
+msgid "Physical link lost"
+msgstr ""
+
+#: view/missingtools/overview.js:291
+msgid "System update"
+msgstr ""
+
+#: view/missingtools/overview.js:292
+msgid "Other"
+msgstr ""
+
+#: view/missingtools/overview.js:427
+msgid "Line quality"
+msgstr ""
+
+#: view/missingtools/overview.js:344
+msgid "History"
+msgstr ""
+
+#: view/missingtools/overview.js:348
+msgid "Outages and disconnections"
+msgstr ""
+
+#: view/missingtools/overview.js:349
+msgid "Public IP history"
+msgstr ""
+
+#: view/missingtools/overview.js:350
+msgid "Speed tests"
+msgstr ""
+
+#: view/missingtools/overview.js:351
+msgid "Daily summary, last 30 days"
+msgstr ""
+
+#: view/missingtools/overview.js:401
+msgid "Range"
+msgstr ""
+
+#: view/missingtools/overview.js:428
+msgid "No data from the collector. Is the missingtools service running?"
+msgstr ""
+
+#: view/missingtools/overview.js:442
+msgid "Offline"
+msgstr ""
+
+#: view/missingtools/overview.js:446
+msgid "Degraded"
+msgstr ""
+
+#: view/missingtools/overview.js:450
+msgid "Online"
+msgstr ""
+
+#: view/missingtools/overview.js:458
+msgid "Line state"
+msgstr ""
+
+#: view/missingtools/overview.js:461
+msgid "Interface"
+msgstr ""
+
+#: view/missingtools/overview.js:462
+msgid "Connection uptime"
+msgstr ""
+
+#: view/missingtools/overview.js:463
+msgid "Public IP"
+msgstr ""
+
+#: view/missingtools/overview.js:464
+msgid "IPv6 prefix"
+msgstr ""
+
+#: view/missingtools/overview.js:465
+msgid "Gateway"
+msgstr ""
+
+#: view/missingtools/overview.js:466
+msgid "Last disconnect cause"
+msgstr ""
+
+#: view/missingtools/overview.js:467
+msgid "Link"
+msgstr ""
+
+#: view/missingtools/overview.js:467
+msgid "No carrier"
+msgstr ""
+
+#: view/missingtools/overview.js:471
+msgid "Availability"
+msgstr ""
+
+#: view/missingtools/overview.js:472
+msgid "Last 24 hours"
+msgstr ""
+
+#: view/missingtools/overview.js:472
+msgid "Last 7 days"
+msgstr ""
+
+#: view/missingtools/overview.js:472
+msgid "Last 30 days"
+msgstr ""
+
+#: view/missingtools/overview.js:479
+#, javascript-format
+msgid "%d disconnects"
+msgstr ""
+
+#: view/missingtools/overview.js:487
+msgid "Traffic"
+msgstr ""
+
+#: view/missingtools/overview.js:488
+msgid "Today"
+msgstr ""
+
+#: view/missingtools/overview.js:489
+msgid "This month"
+msgstr ""
+
+#: view/missingtools/overview.js:495
+msgid "Speed"
+msgstr ""
+
+#: view/missingtools/overview.js:496
+msgid "Live"
+msgstr ""
+
+#: view/missingtools/overview.js:497
+msgid "Average, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:498
+msgid "Peak, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:506
+msgid "Latency, last 5 minutes"
+msgstr ""
+
+#: view/missingtools/overview.js:508
+msgid "Target"
+msgstr ""
+
+#: view/missingtools/overview.js:508
+msgid "RTT"
+msgstr ""
+
+#: view/missingtools/overview.js:508
+msgid "p95"
+msgstr ""
+
+#: view/missingtools/overview.js:508
+msgid "Loss"
+msgstr ""
+
+#: view/missingtools/overview.js:508
+msgid "Jitter"
+msgstr ""
+
+#: view/missingtools/overview.js:521
+msgid "DNS"
+msgstr ""
+
+#: view/missingtools/overview.js:526
+msgid "No data yet"
+msgstr ""
+
+#: view/missingtools/overview.js:534
+msgid "Router"
+msgstr ""
+
+#: view/missingtools/overview.js:535
+msgid "CPU now"
+msgstr ""
+
+#: view/missingtools/overview.js:535
+msgid "busiest core"
+msgstr ""
+
+#: view/missingtools/overview.js:536
+msgid "CPU average, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:537
+msgid "Peak core, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:539
+msgid "Errors, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:540
+msgid "Drops, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:541
+msgid "CRC errors, 24 h"
+msgstr ""
+
+#: view/missingtools/overview.js:551
+msgid "Last speed test"
+msgstr ""
+
+#: view/missingtools/overview.js:559
+msgid "Ping"
+msgstr ""
+
+#: view/missingtools/overview.js:561
+msgid "Bufferbloat"
+msgstr ""
+
+#: view/missingtools/overview.js:563
+msgid "Of contracted speed"
+msgstr ""
+
+#: view/missingtools/overview.js:564
+msgid "Router CPU during the test"
+msgstr ""
+
+#: view/missingtools/overview.js:565
+msgid "Server"
+msgstr ""
+
+#: view/missingtools/overview.js:566
+msgid "When"
+msgstr ""
+
+#: view/missingtools/overview.js:571
+msgid "The last speed test failed"
+msgstr ""
+
+#: view/missingtools/overview.js:576
+msgid "No speed test yet"
+msgstr ""
+
+#: view/missingtools/overview.js:580
+msgid "Speed tests need the librespeed-cli package. Install it (opkg install librespeed-cli, or apk add librespeed-cli) to enable them."
+msgstr ""
+
+#: view/missingtools/overview.js:592
+msgid "Speed test running…"
+msgstr ""
+
+#: view/missingtools/overview.js:592
+msgid "Run speed test"
+msgstr ""
+
+#: view/missingtools/overview.js:598
+#, javascript-format
+msgid "Running for %s"
+msgstr ""
+
+#: view/missingtools/overview.js:615
+msgid "A speed test is already running."
+msgstr ""
+
+#: view/missingtools/overview.js:616
+msgid "Speed tests are not available: librespeed-cli is not installed."
+msgstr ""
+
+#: view/missingtools/overview.js:617
+#, javascript-format
+msgid "Unable to start the speed test: %s"
+msgstr ""
+
+#: view/missingtools/overview.js:638
+msgid "No data collected yet for this range."
+msgstr ""
+
+#: view/missingtools/overview.js:667
+msgid "Packet loss"
+msgstr ""
+
+#: view/missingtools/overview.js:669
+msgid "Outage"
+msgstr ""
+
+#: view/missingtools/overview.js:672
+msgid "Latency"
+msgstr ""
+
+#: view/missingtools/overview.js:706
+msgid "Download"
+msgstr ""
+
+#: view/missingtools/overview.js:706
+msgid "Upload"
+msgstr ""
+
+#: view/missingtools/overview.js:707
+msgid "Download peak"
+msgstr ""
+
+#: view/missingtools/overview.js:707
+msgid "Upload peak"
+msgstr ""
+
+#: view/missingtools/overview.js:711
+msgid "Speed test"
+msgstr ""
+
+#: view/missingtools/overview.js:714
+msgid "Throughput"
+msgstr ""
+
+#: view/missingtools/overview.js:729
+msgid "Volume"
+msgstr ""
+
+#: view/missingtools/overview.js:733
+msgid "yes"
+msgstr ""
+
+#: view/missingtools/overview.js:796
+msgid "Share of replies"
+msgstr ""
+
+#: view/missingtools/overview.js:796
+msgid "low to high"
+msgstr ""
+
+#: view/missingtools/overview.js:797
+msgid "Median"
+msgstr ""
+
+#: view/missingtools/overview.js:798
+msgid "95th percentile"
+msgstr ""
+
+#: view/missingtools/overview.js:802
+msgid "Latency distribution"
+msgstr ""
+
+#: view/missingtools/overview.js:825
+msgid "Replies"
+msgstr ""
+
+#: view/missingtools/overview.js:832
+msgid "Most common"
+msgstr ""
+
+#: view/missingtools/overview.js:855
+msgid "Errors and drops"
+msgstr ""
+
+#: view/missingtools/overview.js:857
+msgid "Errors"
+msgstr ""
+
+#: view/missingtools/overview.js:857
+msgid "Drops"
+msgstr ""
+
+#: view/missingtools/overview.js:857
+msgid "CRC errors"
+msgstr ""
+
+#: view/missingtools/overview.js:858
+msgid "No errors or drops in this range."
+msgstr ""
+
+#: view/missingtools/overview.js:878
+msgid "Router CPU"
+msgstr ""
+
+#: view/missingtools/overview.js:884
+msgid "Average"
+msgstr ""
+
+#: view/missingtools/overview.js:884
+msgid "Busiest core (peak)"
+msgstr ""
+
+#: view/missingtools/overview.js:904
+msgid "DNS response time"
+msgstr ""
+
+#: view/missingtools/overview.js:906
+msgid "Average response time"
+msgstr ""
+
+#: view/missingtools/overview.js:906
+msgid "Failed lookups"
+msgstr ""
+
+#: view/missingtools/overview.js:911
+msgid "Lookups"
+msgstr ""
+
+#: view/missingtools/overview.js:915
+msgid "Slowest"
+msgstr ""
+
+#: view/missingtools/overview.js:927
+msgid "Internet outage"
+msgstr ""
+
+#: view/missingtools/overview.js:928
+msgid "WAN disconnected"
+msgstr ""
+
+#: view/missingtools/overview.js:929
+msgid "Link down"
+msgstr ""
+
+#: view/missingtools/overview.js:931
+msgid "Monitoring gap"
+msgstr ""
+
+#: view/missingtools/overview.js:965
+msgid "gateway reachable"
+msgstr ""
+
+#: view/missingtools/overview.js:967
+msgid "gateway unreachable"
+msgstr ""
+
+#: view/missingtools/overview.js:970
+msgid "WAN up"
+msgstr ""
+
+#: view/missingtools/overview.js:972
+msgid "WAN down"
+msgstr ""
+
+#: view/missingtools/overview.js:977
+#, javascript-format
+msgid "peak loss %s"
+msgstr ""
+
+#: view/missingtools/overview.js:985
+msgid "speed test ran meanwhile"
+msgstr ""
+
+#: view/missingtools/overview.js:989
+msgid "IP changed"
+msgstr ""
+
+#: view/missingtools/overview.js:992
+msgid "clean shutdown"
+msgstr ""
+
+#: view/missingtools/overview.js:992
+msgid "unclean shutdown"
+msgstr ""
+
+#: view/missingtools/overview.js:1002
+#, javascript-format
+msgid "Traceroute (%d hops)"
+msgstr ""
+
+#: view/missingtools/overview.js:1010
+msgid "PPP log"
+msgstr ""
+
+#: view/missingtools/overview.js:1022
+msgid "No outages recorded."
+msgstr ""
+
+#: view/missingtools/overview.js:1028
+msgid "Type"
+msgstr ""
+
+#: view/missingtools/overview.js:1028
+msgid "Start"
+msgstr ""
+
+#: view/missingtools/overview.js:1028
+msgid "End"
+msgstr ""
+
+#: view/missingtools/overview.js:1029
+msgid "Duration"
+msgstr ""
+
+#: view/missingtools/overview.js:1029
+msgid "Cause"
+msgstr ""
+
+#: view/missingtools/overview.js:1029
+msgid "Details"
+msgstr ""
+
+#: view/missingtools/overview.js:1039
+msgid "ongoing"
+msgstr ""
+
+#: view/missingtools/overview.js:1051
+msgid "No address changes recorded."
+msgstr ""
+
+#: view/missingtools/overview.js:1057
+msgid "Date"
+msgstr ""
+
+#: view/missingtools/overview.js:1057
+msgid "Address"
+msgstr ""
+
+#: view/missingtools/overview.js:1058
+msgid "Previous"
+msgstr ""
+
+#: view/missingtools/overview.js:1058
+msgid "New"
+msgstr ""
+
+#: view/missingtools/overview.js:1065
+msgid "IPv4 address"
+msgstr ""
+
+#: view/missingtools/overview.js:1082
+msgid "Trigger"
+msgstr ""
+
+#: view/missingtools/overview.js:1084
+msgid "% of plan"
+msgstr ""
+
+#: view/missingtools/overview.js:1087
+msgid "CPU avg / peak core"
+msgstr ""
+
+#: view/missingtools/overview.js:1096
+msgid "Scheduled"
+msgstr ""
+
+#: view/missingtools/overview.js:1096
+msgid "Manual"
+msgstr ""
+
+#: view/missingtools/overview.js:1097
+msgid "Failed"
+msgstr ""
+
+#: view/missingtools/overview.js:1129
+msgid "Downloaded"
+msgstr ""
+
+#: view/missingtools/overview.js:1129
+msgid "Uploaded"
+msgstr ""
+
+#: view/missingtools/overview.js:1130
+msgid "Average speed"
+msgstr ""
+
+#: view/missingtools/overview.js:1130
+msgid "Peak speed"
+msgstr ""
+
+#: view/missingtools/overview.js:1131
+msgid "Uptime"
+msgstr ""
+
+#: view/missingtools/overview.js:1132
+msgid "Average RTT"
+msgstr ""
+
+#: view/missingtools/overview.js:1132
+msgid "RTT p95"
+msgstr ""
+
+#: view/missingtools/overview.js:1133
+msgid "DNS avg / failed"
+msgstr ""
+
+#: view/missingtools/overview.js:1134
+msgid "Errors / drops / CRC"
+msgstr ""
+
+#: view/missingtools/report.js:186
+msgid "Print"
+msgstr ""
+
+#: view/missingtools/report.js:190
+msgid "Line quality report"
+msgstr ""
+
+#: view/missingtools/report.js:192
+msgid "Monthly summary of the measurements taken by this router. Select a month to get a detailed statement, for example to support a complaint to your provider, then print it."
+msgstr ""
+
+#: view/missingtools/report.js:211
+msgid "No data collected yet."
+msgstr ""
+
+#: view/missingtools/report.js:211
+msgid "The report is not available. Is the missingtools service running and up to date?"
+msgstr ""
+
+#: view/missingtools/report.js:246
+msgid "Month"
+msgstr ""
+
+#: view/missingtools/report.js:248
+msgid "Downtime"
+msgstr ""
+
+#: view/missingtools/report.js:249
+msgid "Outages"
+msgstr ""
+
+#: view/missingtools/report.js:250
+msgid "Outages of 1 min or more"
+msgstr ""
+
+#: view/missingtools/report.js:251
+msgid "Longest outage"
+msgstr ""
+
+#: view/missingtools/report.js:255
+msgid "Average speed test"
+msgstr ""
+
+#: view/missingtools/report.js:315
+msgid "Total downtime"
+msgstr ""
+
+#: view/missingtools/report.js:316
+msgid "Monitored time"
+msgstr ""
+
+#: view/missingtools/report.js:321
+msgid "Number of outages"
+msgstr ""
+
+#: view/missingtools/report.js:329
+msgid "Contracted speed"
+msgstr ""
+
+#: view/missingtools/report.js:333
+msgid "Tests run"
+msgstr ""
+
+#: view/missingtools/report.js:333
+#, javascript-format
+msgid "%d failed"
+msgstr ""
+
+#: view/missingtools/report.js:335
+msgid "Minimum"
+msgstr ""
+
+#: view/missingtools/report.js:338
+msgid "No speed tests this month."
+msgstr ""
+
+#: view/missingtools/report.js:341
+msgid "Average vs contracted speed"
+msgstr ""
+
+#: view/missingtools/report.js:347
+msgid "Latency and packet loss"
+msgstr ""
+
+#: view/missingtools/report.js:358
+msgid "Traffic and line errors"
+msgstr ""
+
+#: view/missingtools/report.js:362
+msgid "Router CPU average"
+msgstr ""
+
+#: view/missingtools/report.js:373
+msgid "Outage list"
+msgstr ""
+
+#: view/missingtools/report.js:393
+#, javascript-format
+msgid "Statement for %s"
+msgstr ""
+
+#: view/missingtools/report.js:395
+#, javascript-format
+msgid "Generated on %s"
+msgstr ""
+
+#: view/missingtools/report.js:401
+msgid "Measurements were taken from the customer router every second towards several independent hosts on the Internet. An outage is recorded when all of them stop answering for several consecutive seconds."
+msgstr ""
+
+#: view/missingtools/settings.js:25
+msgid "General"
+msgstr ""
+
+#: view/missingtools/settings.js:26
+msgid "Probes"
+msgstr ""
+
+#: view/missingtools/settings.js:27
+msgid "Storage"
+msgstr ""
+
+#: view/missingtools/settings.js:29
+msgid "Notifications"
+msgstr ""
+
+#: view/missingtools/settings.js:31
+msgid "Enable"
+msgstr ""
+
+#: view/missingtools/settings.js:41
+msgid "WAN interface"
+msgstr ""
+
+#: view/missingtools/settings.js:42
+msgid "The logical interface whose connection is monitored (traffic counters, connection state and public address)."
+msgstr ""
+
+#: view/missingtools/settings.js:47
+msgid "Probe targets"
+msgstr ""
+
+#: view/missingtools/settings.js:48
+msgid "IP addresses pinged once per second to measure latency, jitter and packet loss. The special value \"gateway\" is resolved automatically to the provider-side address of the connection. Internet outages are detected when all targets other than the gateway stop answering."
+msgstr ""
+
+#: view/missingtools/settings.js:53
+msgid "Outage threshold"
+msgstr ""
+
+#: view/missingtools/settings.js:54
+msgid "Number of consecutive seconds with every probe lost before an internet outage is recorded."
+msgstr ""
+
+#: view/missingtools/settings.js:59
+msgid "Packet loss threshold"
+msgstr ""
+
+#: view/missingtools/settings.js:60
+msgid "Packet loss, in percent over 60 seconds on the reference targets, above which a degraded-line event is recorded."
+msgstr ""
+
+#: view/missingtools/settings.js:65
+msgid "IPv6 interface"
+msgstr ""
+
+#: view/missingtools/settings.js:66
+msgid "The logical interface that holds the delegated IPv6 prefix, used to record prefix changes. Leave empty to use the WAN interface name followed by 6 if it exists."
+msgstr ""
+
+#: view/missingtools/settings.js:70
+msgid "Measure DNS response time"
+msgstr ""
+
+#: view/missingtools/settings.js:71
+msgid "Periodically look up a few host names and record how long the resolver takes to answer."
+msgstr ""
+
+#: view/missingtools/settings.js:75
+msgid "DNS server"
+msgstr ""
+
+#: view/missingtools/settings.js:76
+msgid "Resolver whose response time is measured. Leave empty to use the router's own resolver (127.0.0.1)."
+msgstr ""
+
+#: view/missingtools/settings.js:82
+msgid "DNS names"
+msgstr ""
+
+#: view/missingtools/settings.js:83
+msgid "Host names looked up in turn on the DNS server. If empty: openwrt.org, wikipedia.org and example.com."
+msgstr ""
+
+#: view/missingtools/settings.js:89
+msgid "DNS interval"
+msgstr ""
+
+#: view/missingtools/settings.js:90
+msgid "Seconds between two DNS lookups."
+msgstr ""
+
+#: view/missingtools/settings.js:96
+msgid "Data directory"
+msgstr ""
+
+#: view/missingtools/settings.js:97
+msgid "Where the history is stored. The default is persistent flash storage; samples are written only once per hour to limit flash wear."
+msgstr ""
+
+#: view/missingtools/settings.js:101
+msgid "Hourly data retention"
+msgstr ""
+
+#: view/missingtools/settings.js:102
+msgid "Days of hourly samples to keep."
+msgstr ""
+
+#: view/missingtools/settings.js:107
+msgid "Daily data retention"
+msgstr ""
+
+#: view/missingtools/settings.js:108
+msgid "Days of daily summaries to keep."
+msgstr ""
+
+#: view/missingtools/settings.js:113
+msgid "Schedule"
+msgstr ""
+
+#: view/missingtools/settings.js:114
+msgid "Local times of day for automatic speed tests, separated by spaces, for example \"03:30 15:30\". Leave empty to disable scheduled tests. Requires the librespeed-cli package."
+msgstr ""
+
+#: view/missingtools/settings.js:124
+msgid "Expected times in HH:MM format, separated by spaces"
+msgstr ""
+
+#: view/missingtools/settings.js:129
+msgid "Test duration"
+msgstr ""
+
+#: view/missingtools/settings.js:130
+msgid "Seconds spent on each of the download and upload phases. Note that on a multi-gigabit line each test can transfer several GB of data."
+msgstr ""
+
+#: view/missingtools/settings.js:135
+msgid "Parallel connections"
+msgstr ""
+
+#: view/missingtools/settings.js:136
+msgid "Number of simultaneous connections used by the test."
+msgstr ""
+
+#: view/missingtools/settings.js:141
+msgid "Server ID"
+msgstr ""
+
+#: view/missingtools/settings.js:142
+msgid "Optional LibreSpeed server ID. Leave empty to pick the closest server automatically."
+msgstr ""
+
+#: view/missingtools/settings.js:146
+msgid "Contracted download speed (Mbit/s)"
+msgstr ""
+
+#: view/missingtools/settings.js:147
+msgid "The download speed of your subscription. Speed tests are compared with it. Leave empty if unknown."
+msgstr ""
+
+#: view/missingtools/settings.js:152
+msgid "Contracted upload speed (Mbit/s)"
+msgstr ""
+
+#: view/missingtools/settings.js:153
+msgid "The upload speed of your subscription. Speed tests are compared with it. Leave empty if unknown."
+msgstr ""
+
+#: view/missingtools/settings.js:158
+msgid "Notification URL"
+msgstr ""
+
+#: view/missingtools/settings.js:159
+msgid "Where to send notifications: an ntfy topic URL (for example https://ntfy.sh/my-topic) or a webhook URL. Leave empty to disable notifications. Requires curl."
+msgstr ""
+
+#: view/missingtools/settings.js:167
+msgid "Expected an http:// or https:// URL"
+msgstr ""
+
+#: view/missingtools/settings.js:170
+msgid "Notification type"
+msgstr ""
+
+#: view/missingtools/settings.js:172
+msgid "Webhook (JSON)"
+msgstr ""
+
+#: view/missingtools/settings.js:175
+msgid "Access token"
+msgstr ""
+
+#: view/missingtools/settings.js:176
+msgid "Optional. Sent as a bearer token in the Authorization header."
+msgstr ""
+
+#: view/missingtools/settings.js:180
+msgid "Message language"
+msgstr ""
+
+#: view/missingtools/settings.js:185
+msgid "Minimum outage"
+msgstr ""
+
+#: view/missingtools/settings.js:186
+msgid "Seconds. Only outages at least this long are notified, when the connection is restored."
+msgstr ""
+
+#: view/missingtools/settings.js:191
+msgid "Notify packet loss"
+msgstr ""
+
+#: view/missingtools/settings.js:192
+msgid "Also notify when the line was degraded by packet loss."
+msgstr ""
+
+#: view/missingtools/settings.js:195
+msgid "Slow speed test alert"
+msgstr ""
+
+#: view/missingtools/settings.js:196
+msgid "Notify when a speed test is below this percentage of the contracted speed. 0 disables the alert. Requires the contracted speed."
+msgstr ""
+
+#: view/missingtools/settings.js:201
+msgid "Notify monitoring gaps"
+msgstr ""
+
+#: view/missingtools/settings.js:202
+msgid "Notify at startup when the router or the service was down for a while."
+msgstr ""
+
+#: view/missingtools/settings.js:205
+msgid "Test"
+msgstr ""
+
+#: view/missingtools/settings.js:215
+msgid "Notifications are disabled: set a notification URL, save and apply the settings first."
+msgstr ""
+
+#: view/missingtools/settings.js:217
+msgid "Notifications are not available: curl is not installed."
+msgstr ""
+
+#: view/missingtools/settings.js:219
+#, javascript-format
+msgid "Unable to send the test notification: %s"
+msgstr ""
+
+#: view/missingtools/settings.js:221
+msgid "Test notification queued. It should arrive within a minute."
+msgstr ""
+
+#: view/missingtools/settings.js:226
+msgid "Send test notification"
+msgstr ""
+
+#: view/missingtools/settings.js:228
+msgid "Save and apply the settings first: the test uses the saved configuration."
+msgstr ""
+
+#: root/usr/share/luci/menu.d/luci-app-missingtools.json:1
+msgid "Report"
+msgstr ""
+
+#: root/usr/share/luci/menu.d/luci-app-missingtools.json:1
+msgid "Settings"
+msgstr ""
+
+#: view/missingtools/overview.js:341
+msgid "Missing Tools"
+msgstr ""
+
+#: view/missingtools/settings.js:19
+msgid "Configure the network quality monitor: which interface and hosts to probe, where to store the history, when to run speed tests and whether to watch the Wi-Fi channels."
+msgstr ""
+
+#: view/missingtools/settings.js:32
+msgid "Run the network quality collector."
+msgstr ""
+
+#: view/missingtools/settings.js:36
+msgid "Wi-Fi channel analysis"
+msgstr ""
+
+#: view/missingtools/settings.js:37
+msgid "Record how busy the Wi-Fi channels in use are, and allow manual scans of the neighbouring networks."
+msgstr ""
+
+#: view/missingtools/wifi.js:78
+msgid "Wi-Fi channel analysis is turned off in the settings."
+msgstr ""
+
+#: view/missingtools/wifi.js:79
+msgid "Wi-Fi channel analysis needs the iw tool, which is not installed."
+msgstr ""
+
+#: view/missingtools/wifi.js:80
+msgid "No Wi-Fi access point is active on this router."
+msgstr ""
+
+#: view/missingtools/wifi.js:81
+#, javascript-format
+msgid "The Wi-Fi driver is not answering. The collector stopped asking it and will try again in %d s. The WAN monitoring is not affected."
+msgstr ""
+
+#: view/missingtools/wifi.js:82
+msgid "Waiting for the first data from the Wi-Fi driver."
+msgstr ""
+
+#: view/missingtools/wifi.js:85
+msgid "The iw command returned an error."
+msgstr ""
+
+#: view/missingtools/wifi.js:90
+msgid "A scan is already running."
+msgstr ""
+
+#: view/missingtools/wifi.js:91
+msgid "A speed test is running: scan again when it is over."
+msgstr ""
+
+#: view/missingtools/wifi.js:92
+#, javascript-format
+msgid "Only one scan per minute: try again in %d s."
+msgstr ""
+
+#: view/missingtools/wifi.js:93
+msgid "The Wi-Fi driver is not answering: try again later."
+msgstr ""
+
+#: view/missingtools/wifi.js:94
+msgid "No access point is active on this band."
+msgstr ""
+
+#: view/missingtools/wifi.js:95
+msgid "The list of channels of this band could not be read."
+msgstr ""
+
+#: view/missingtools/wifi.js:96
+msgid "The scan did not finish in time."
+msgstr ""
+
+#: view/missingtools/wifi.js:97
+#, javascript-format
+msgid "The scan failed: %s"
+msgstr ""
+
+#: view/missingtools/wifi.js:100
+msgid "Scanning is not available."
+msgstr ""
+
+#: view/missingtools/wifi.js:156
+msgid "Channel occupancy"
+msgstr ""
+
+#: view/missingtools/wifi.js:187
+msgid "(hidden)"
+msgstr ""
+
+#: view/missingtools/wifi.js:217
+msgid "No suggestion: the list of usable channels could not be read."
+msgstr ""
+
+#: view/missingtools/wifi.js:219
+msgid "none"
+msgstr ""
+
+#: view/missingtools/wifi.js:222
+#, javascript-format
+msgid "Channel %d would be better than channel %d."
+msgstr ""
+
+#: view/missingtools/wifi.js:223
+#, javascript-format
+msgid "Interference from neighbouring networks: %s instead of %s, with %d overlapping networks instead of %d."
+msgstr ""
+
+#: view/missingtools/wifi.js:227
+msgid "This channel needs radar detection (DFS): the radio listens for at least a minute before transmitting on it, and has to leave it if radar shows up."
+msgstr ""
+
+#: view/missingtools/wifi.js:229
+msgid "The channel is not changed automatically."
+msgstr ""
+
+#: view/missingtools/wifi.js:232
+#, javascript-format
+msgid "No change needed: no other network overlaps channel %d."
+msgstr ""
+
+#: view/missingtools/wifi.js:235
+#, javascript-format
+msgid "No change needed: no other channel is at least 6 dB better than channel %d (interference %s, %d overlapping networks)."
+msgstr ""
+
+#: view/missingtools/wifi.js:240
+msgid "On 2.4 GHz only channels 1, 6 and 11 with 20 MHz are compared."
+msgstr ""
+
+#: view/missingtools/wifi.js:249
+msgid "No network found."
+msgstr ""
+
+#: view/missingtools/wifi.js:253
+msgid "Network"
+msgstr ""
+
+#: view/missingtools/wifi.js:253
+msgid "Channel"
+msgstr ""
+
+#: view/missingtools/wifi.js:254
+msgid "Width"
+msgstr ""
+
+#: view/missingtools/wifi.js:254
+msgid "Signal"
+msgstr ""
+
+#: view/missingtools/wifi.js:255
+msgid "Utilisation"
+msgstr ""
+
+#: view/missingtools/wifi.js:255
+msgid "Own"
+msgstr ""
+
+#: view/missingtools/wifi.js:276
+msgid "Comparison of the channels"
+msgstr ""
+
+#: view/missingtools/wifi.js:279
+msgid "Interference"
+msgstr ""
+
+#: view/missingtools/wifi.js:280
+msgid "Networks"
+msgstr ""
+
+#: view/missingtools/wifi.js:281
+msgid "Busy during the scan"
+msgstr ""
+
+#: view/missingtools/wifi.js:281
+msgid "DFS"
+msgstr ""
+
+#: view/missingtools/wifi.js:285
+msgid "current"
+msgstr ""
+
+#: view/missingtools/wifi.js:320
+msgid "Wi-Fi channels"
+msgstr ""
+
+#: view/missingtools/wifi.js:444
+msgid "The driver of this radio does not report how busy the channel is."
+msgstr ""
+
+#: view/missingtools/wifi.js:451
+msgid "Transmitted"
+msgstr ""
+
+#: view/missingtools/wifi.js:452
+msgid "Received"
+msgstr ""
+
+#: view/missingtools/wifi.js:453
+msgid "Rest of the busy time"
+msgstr ""
+
+#: view/missingtools/wifi.js:454
+msgid "Share of time over %d s, measured on the primary 20 MHz channel only."
+msgstr ""
+
+#: view/missingtools/wifi.js:463
+msgid "Scanning…"
+msgstr ""
+
+#: view/missingtools/wifi.js:463
+msgid "Scan"
+msgstr ""
+
+#: view/missingtools/wifi.js:469
+msgid "Channel in use"
+msgstr ""
+
+#: view/missingtools/wifi.js:473
+msgid "Frequencies"
+msgstr ""
+
+#: view/missingtools/wifi.js:474
+msgid "Noise"
+msgstr ""
+
+#: view/missingtools/wifi.js:477
+msgid "Channel busy now"
+msgstr ""
+
+#: view/missingtools/wifi.js:479
+msgid "Neighbouring networks"
+msgstr ""
+
+#: view/missingtools/wifi.js:480
+msgid "A scan lists the networks around and compares the channels. It only runs when you ask for it."
+msgstr ""
+
+#: view/missingtools/wifi.js:490
+#, javascript-format
+msgid "Scan the %s band"
+msgstr ""
+
+#: view/missingtools/wifi.js:491
+msgid "Wi-Fi on this band may pause for a few seconds while the radio listens on the other channels."
+msgstr ""
+
+#: view/missingtools/wifi.js:492
+msgid "On a DFS channel the clients may briefly disconnect."
+msgstr ""
+
+#: view/missingtools/wifi.js:494
+msgid "Cancel"
+msgstr ""
+
+#: view/missingtools/wifi.js:524
+#, javascript-format
+msgid "Unable to start the scan: %s"
+msgstr ""
+
+#: view/missingtools/wifi.js:542
+#, javascript-format
+msgid "Scan of %s"
+msgstr ""
+
+#: view/missingtools/wifi.js:546
+msgid "★ marks your own networks; the shaded area is the channel in use."
+msgstr ""
+
+#: view/missingtools/wifi.js:570
+msgid "Busy"
+msgstr ""
+
+#: view/missingtools/wifi.js:585
+msgid "Busy peak"
+msgstr ""

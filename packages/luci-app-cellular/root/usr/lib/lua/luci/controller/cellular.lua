@@ -26,6 +26,29 @@ function index()
 	-- 一条），显示"校验→解析→备份→写NV→写EFS→等同步→复位验证"的逐步状态。
 	entry({"admin", "status", "cellular_qcn_progress"},
 	      call("action_qcn_progress"), nil, 11)
+	-- 借鉴 RieGan/luci-app-cellular：配置自动回滚状态 + 负载下测速进度
+	entry({"admin", "status", "cellular_rollback_status"},
+	      call("action_rollback_status"), nil, 11)
+	entry({"admin", "status", "cellular_speedtest_progress"},
+	      call("action_speedtest_progress"), nil, 11)
+end
+
+function action_rollback_status()
+	luci.http.prepare_content("text/plain; charset=utf-8")
+	local d = luci.sys.exec("/usr/sbin/cellular-rollback status 2>/dev/null") or "idle"
+	luci.http.write(d:gsub("%s+$", ""))
+end
+
+function action_speedtest_progress()
+	luci.http.prepare_content("text/plain; charset=utf-8")
+	local f = io.open("/tmp/cellular-speedtest-progress", "r")
+	if not f then
+		luci.http.write("idle")
+		return
+	end
+	local d = f:read("*a")
+	f:close()
+	luci.http.write(d and d:gsub("%s+$", "") or "idle")
 end
 
 -- 读取 QCN 刷入流程进度（qcn-flash 写入 /tmp/qcn-progress）。
@@ -78,6 +101,17 @@ local function run(cmd)
 	local d = f:read("*a")
 	f:close()
 	return d
+end
+
+-- 借鉴 RieGan/luci-app-cellular 的 rollback.uc：改 APN/模式/运营商/频段前
+-- 先存快照，改完后台等 90 秒确认注册并拿到 IPv4，未恢复则自动回退。
+local function guard_begin(tag)
+	luci.sys.exec("/usr/sbin/cellular-rollback snapshot " .. tag .. " >/dev/null 2>&1")
+end
+
+local function guard_watch(tag)
+	luci.sys.exec("nohup /usr/sbin/cellular-rollback watch " .. tag
+		.. " >/dev/null 2>&1 &")
 end
 
 -- keyval 行: "modem.3gpp.imei            : 8684..."
@@ -847,10 +881,12 @@ function action_status()
 		if apn ~= "" and not apn:match("^[%w%._%-]+$") then
 			msg = luci.util.urlencode("APN 非法: " .. apn)
 		else
+			guard_begin("apn")
 			luci.sys.exec("uci -q set network.modem.apn='" .. apn .. "'")
 			luci.sys.exec("uci -q commit network")
 			luci.sys.exec("/etc/init.d/network reload >/dev/null 2>&1")
 			luci.sys.exec("/etc/init.d/cellular-data restart >/dev/null 2>&1")
+			guard_watch("apn")
 			msg = luci.util.urlencode(apn ~= ""
 				and ("APN 已设为 " .. apn)
 				or "APN 已恢复自动选择")
@@ -865,13 +901,15 @@ function action_status()
 		c = c and c:gsub("%s+", "") or ""
 		if c == "" then c = "auto" end
 		if c == "auto" or c:match("^%d%d%d%d%d$") then
+			guard_begin("carrier:" .. c)
 			local f = io.open(FORCE_CARRIER, "w")
 			if f then
 				f:write(c .. "\n")
 				f:close()
 			end
 			luci.sys.exec("/etc/init.d/qcom-carrier-autocfg restart >/dev/null 2>&1")
-			msg = luci.util.urlencode("运营商配置: " .. c .. "（重新provision中）")
+			guard_watch("carrier:" .. c)
+			msg = luci.util.urlencode("运营商配置: " .. c .. "（重新provision中，90秒内未恢复将自动回退）")
 		else
 			msg = luci.util.urlencode("运营商配置失败: 无效的值")
 		end
@@ -893,12 +931,14 @@ function action_status()
 			elseif am == "3g|4g" then pm = "4g"
 			elseif am == "4g|3g" then pm = "3g"
 			end
+			guard_begin("mode:" .. am)
 			luci.sys.exec("uci -q set qcom-carrier-autocfg.main.allowed_mode='" .. am .. "'")
 			luci.sys.exec("uci -q set qcom-carrier-autocfg.main.preferred_mode='" .. pm .. "'")
 			luci.sys.exec("uci -q commit qcom-carrier-autocfg")
 			luci.sys.exec("/etc/init.d/qcom-carrier-autocfg restart >/dev/null 2>&1")
+			guard_watch("mode:" .. am)
 			msg = luci.util.urlencode("网络模式: " .. am
-				.. ((pm ~= "") and (" / 首选 " .. pm) or "") .. "（重新provision中）")
+				.. ((pm ~= "") and (" / 首选 " .. pm) or "") .. "（重新provision中，90秒内未恢复将自动回退）")
 		else
 			msg = luci.util.urlencode("网络模式失败: 无效的值")
 		end
@@ -968,13 +1008,15 @@ function action_status()
 			bmsg = luci.util.urlencode("请至少选择一个频段")
 		else
 			local list = table.concat(clean, "|")
+			guard_begin("bands:" .. list)
 			local out = tostring(luci.sys.exec("mmcli -m " .. DEVICE
 				.. " --set-current-bands='" .. list .. "' 2>&1"))
 			if out:find("successfully", 1, true) then
 				luci.sys.exec("uci -q set cellular.bands='" .. list
 					.. "' && uci -q commit cellular")
+				guard_watch("bands:" .. list)
 				bmsg = luci.util.urlencode("频段已设置: "
-					.. table.concat(clean, ", "))
+					.. table.concat(clean, ", ") .. "（90秒内未联网将自动回退）")
 			else
 				local e = out:gsub("%s+$", "")
 				bmsg = luci.util.urlencode("设置频段失败: "
@@ -1039,6 +1081,34 @@ function action_status()
 		end
 		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
 			.. "?msg=" .. cmsg)
+		return
+	end
+
+	-- 借鉴 RieGan speedtest.uc：绑定蜂窝接口的负载下测速与延迟历史
+	if act == "speedtest" then
+		os.remove("/tmp/cellular-speedtest-progress")
+		luci.sys.exec("nohup /usr/sbin/cellular-speedtest >/dev/null 2>&1 &")
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
+			.. "?msg=" .. luci.util.urlencode("已开始蜂窝测速，请等待结果..."))
+		return
+	end
+
+	-- ACK 优先队列（借鉴 RieGan ackqueue.uc，默认关闭）
+	if act == "ackqueue" then
+		local on = (luci.http.formvalue("on") == "1") and "1" or "0"
+		luci.sys.exec("uci -q set cellular.ackqueue='" .. on .. "' && uci -q commit cellular")
+		luci.sys.exec("/etc/init.d/cellular-ackqueue " .. ((on == "1") and "start" or "stop"))
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
+			.. "?msg=" .. luci.util.urlencode((on == "1")
+				and "ACK 优先队列已启用" or "ACK 优先队列已关闭"))
+		return
+	end
+
+	-- 手动取消 90 秒联网守护（如用户主动切卡/改配置）
+	if act == "rollback_cancel" then
+		luci.sys.exec("/usr/sbin/cellular-rollback cancel >/dev/null 2>&1")
+		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
+			.. "?msg=" .. luci.util.urlencode("已取消联网守护与回退快照"))
 		return
 	end
 
@@ -1119,6 +1189,31 @@ function action_status()
 	local pm = luci.sys.exec("uci -q get qcom-carrier-autocfg.main.preferred_mode 2>/dev/null")
 	pm = pm:gsub("%s+", "")
 	if pm ~= "" then d.preferred_mode = pm end
+
+	-- 借鉴 RieGan：自动回滚守护状态、负载下测速历史、ACK 优先队列状态
+	d.rollback = (run("/usr/sbin/cellular-rollback status 2>/dev/null") or "idle"):gsub("%s+$", "")
+	d.ackqueue = (run("/usr/sbin/cellular-ackqueue status 2>/dev/null") or "disabled"):gsub("%s+$", "")
+	local aq = (luci.sys.exec("uci -q get cellular.ackqueue 2>/dev/null") or ""):gsub("%s+", "")
+	d.ackqueue_enabled = (aq == "1")
+	d.speedtest_rows = {}
+	local hf = io.open("/root/log/cellular-speedtests.jsonl", "r")
+	if hf then
+		local lines = {}
+		for line in hf:lines() do lines[#lines + 1] = line end
+		hf:close()
+		local start = math.max(1, #lines - 7)
+		for i = #lines, start, -1 do
+			local s = lines[i]
+			d.speedtest_rows[#d.speedtest_rows + 1] = {
+				time = s:match('"time":"([^"]+)"') or "",
+				down = s:match('"down":([%d%.%-]+)') or "0",
+				up = s:match('"up":([%d%.%-]+)') or "0",
+				idle_ms = s:match('"idle_ms":([%d%.%-]+)') or "0",
+				down_ms = s:match('"down_ms":([%d%.%-]+)') or "0",
+				up_ms = s:match('"up_ms":([%d%.%-]+)') or "0",
+			}
+		end
+	end
 
 	d.msg = luci.util.urldecode(luci.http.formvalue("msg") or "")
 

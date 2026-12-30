@@ -1,0 +1,38 @@
+#!/bin/sh
+umask 077
+D=/var/run/esim801
+mkdir -p "$D" || exit 1
+case "$1:$2" in
+ list:*) echo '{"status":{},"refresh":{},"download":{"code":"","cc":"","eid":""},"enable":{"id":""},"delete":{"id":"","eid":""},"rename":{"id":"","nick":""}}';;
+ call:status)
+  if [ -s "$D/state" ]; then cat "$D/state"; else echo '{"phase":"idle"}'; fi;;
+ call:download|call:refresh|call:enable|call:rename|call:delete)
+  read -r request
+  id=; arg=
+  if [ "$2" = enable ] || [ "$2" = rename ] || [ "$2" = delete ]; then
+   id=$(jsonfilter -s "$request" -e '@.id')
+   case "$id" in *[!0-9F]*|'') echo '{"error":"input"}'; exit 0;; esac
+   [ "${#id}" = 20 ] || { echo '{"error":"input"}'; exit 0; }
+  fi
+  if [ "$2" = delete ]; then
+   arg=$(jsonfilter -s "$request" -e '@.eid')
+   case "$arg" in *[!0-9]*|'') echo '{"error":"input"}'; exit 0;; esac
+   [ "${#arg}" = 32 ] || { echo '{"error":"input"}'; exit 0; }
+  fi
+  if [ "$2" = rename ]; then
+   arg=$(jsonfilter -s "$request" -e '@.nick')
+   case "$arg" in *[!0-9A-F]*|'') echo '{"error":"input"}'; exit 0;; esac
+   [ "${#arg}" -le 128 ] && [ $((${#arg}%2)) = 0 ] || { echo '{"error":"input"}'; exit 0; }
+  fi
+  if ! mkdir "$D/lock" 2>/dev/null; then echo '{"error":"busy"}'; exit 0; fi
+  echo '{"phase":"reading"}' >"$D/start"
+  mv "$D/start" "$D/state"
+  if [ "$2" = download ]; then
+   # Pass the JSON over a pipe, never in the helper's argument list or a file.
+   (printf '%s' "$request" | /bin/sh /usr/share/esim801/worker download) </dev/null >/dev/null 2>&1 &
+  else
+   /bin/sh /usr/share/esim801/worker "$2" "$id" "$arg" </dev/null >/dev/null 2>&1 &
+  fi
+  echo '{"ok":true}';;
+ *) exit 1;;
+esac

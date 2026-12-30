@@ -571,6 +571,44 @@
     end
     endcard()
 
+    -- 借鉴 RieGan/luci-app-cellular 的三个增强：自动回滚、负载下测速、ACK 优先队列
+    card("网络质量与自动守护", "改 APN / 模式 / 运营商 / 频段后 90 秒内未联网自动回退")
+    vrow("联网守护状态", d.rollback or "idle", true,
+        '<form method="post" action="" class="mmm-inline">'
+        .. '<input type="hidden" name="act" value="rollback_cancel">'
+        .. '<button type="submit" class="cbi-button cbi-button-neutral">'
+        .. '取消守护</button></form>')
+    vrow("蜂窝测速", "绑定 wwan0，下载/上传同时测延迟", false,
+        '<form method="post" action="" class="mmm-inline">'
+        .. '<input type="hidden" name="act" value="speedtest">'
+        .. '<button type="submit" class="cbi-button cbi-button-apply">'
+        .. '开始测速</button></form>'
+        .. '<div class="mmm-hint" id="speed-progress">idle - 点击开始测速查看逐步进度</div>')
+    if d.speedtest_rows and #d.speedtest_rows > 0 then
+        local rows = {
+            '<table class="cbi-table" style="width:100%">',
+            '<tr><th>时间</th><th>下载 Mbps</th><th>上传 Mbps</th>',
+            '<th>空闲 ms</th><th>下载中 ms</th><th>上传中 ms</th></tr>'
+        }
+        for _, r in ipairs(d.speedtest_rows) do
+            rows[#rows + 1] = "<tr><td>" .. esc(r.time) .. "</td><td>" .. esc(r.down)
+                .. "</td><td>" .. esc(r.up) .. "</td><td>" .. esc(r.idle_ms)
+                .. "</td><td>" .. esc(r.down_ms) .. "</td><td>" .. esc(r.up_ms)
+                .. "</td></tr>"
+        end
+        rows[#rows + 1] = "</table>"
+        out[#out + 1] = table.concat(rows)
+    end
+    vrow("ACK 优先队列", d.ackqueue or "disabled", true,
+        '<form method="post" action="" class="mmm-inline">'
+        .. '<input type="hidden" name="act" value="ackqueue">'
+        .. '<input type="hidden" name="on" value="' .. (d.ackqueue_enabled and "0" or "1") .. '">'
+        .. '<button type="submit" class="cbi-button '
+        .. (d.ackqueue_enabled and "cbi-button-neutral" or "cbi-button-apply") .. '">'
+        .. (d.ackqueue_enabled and "关闭" or "启用") .. '</button></form>',
+        "给蜂窝上行小 TCP ACK 单独划 400kbit cake(ack-filter) 通道；netsteer 启用时自动跳过")
+    endcard()
+
     write(table.concat(out))
 -%>
 
@@ -661,6 +699,9 @@
     pollSteps("qcn-progress",
             "<%=luci.dispatcher.build_url("admin", "status", "cellular_qcn_progress")%>",
             "<%:idle - start a flash to see each step%>");
+    pollSteps("speed-progress",
+            "<%=luci.dispatcher.build_url("admin", "status", "cellular_speedtest_progress")%>",
+            "idle - 点击开始测速查看逐步进度");
     // 危险操作二次确认：QCN 会覆盖 modem 的 NV/EFS，先让用户看清文件和范围。
     var qf = document.getElementById("qcn-form");
     if (qf) {

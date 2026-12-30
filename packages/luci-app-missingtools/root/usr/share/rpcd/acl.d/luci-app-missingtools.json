@@ -1,0 +1,17 @@
+{
+	"luci-app-missingtools": {
+		"description": "Grant access to LuCI app missingtools",
+		"read": {
+			"ubus": {
+				"missingtools": [ "status", "series", "events", "speedtests", "report", "wifi_status", "wifi_series", "wifi_scan_result" ]
+			},
+			"uci": [ "missingtools" ]
+		},
+		"write": {
+			"ubus": {
+				"missingtools": [ "speedtest_run", "notify_test", "wifi_scan" ]
+			},
+			"uci": [ "missingtools" ]
+		}
+	}
+}

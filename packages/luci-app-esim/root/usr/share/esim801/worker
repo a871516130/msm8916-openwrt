@@ -1,0 +1,154 @@
+#!/bin/sh
+umask 077
+export LC_ALL=C
+D=/var/run/esim801
+A=/usr/share/esim801
+action=$1 target=$2 nick=$3
+chip= cid= ch= eid= rows= seconds=0
+qmi(){ qmicli -p -d /dev/wwan0qmi0 "$@" </dev/null; }
+state(){
+ printf '{"phase":"%s","eid":"%s","rows":"%s","chip":"%s","elapsed":%s}\n' \
+ "$1" "$eid" "$rows" "$chip" "$seconds" >"$D/new"
+ mv "$D/new" "$D/state"
+}
+abort(){ state "$1"; exit 1; }
+close_card(){
+ if [ -n "$cid" ]; then
+  if [ -n "$ch" ]; then
+   qmi --client-cid="$cid" --uim-close-logical-channel="1,$ch" >/dev/null
+  else
+   qmi --client-cid="$cid" --uim-noop >/dev/null
+  fi
+ fi
+ cid= ch=
+}
+cleanup(){ close_card; rm -f "$D/list"; rmdir "$D/lock"; }
+trap cleanup EXIT
+trap 'abort interrupted' HUP INT TERM
+open_card(){
+ raw=$(qmi --client-no-release-cid --uim-open-logical-channel=1,A0000005591010FFFFFFFF8900000100)
+ cid=$(echo "$raw" | sed -n "s/.*CID: '\([0-9]*\)'.*/\1/p")
+ ch=$(echo "$raw" | sed -n 's/^Open Logical Channel operation successfully completed: \([0-9]*\)$/\1/p')
+ [ -n "$cid" ] && [ -n "$ch" ] || return 1
+ if [ "$ch" -ge 1 ] && [ "$ch" -le 3 ]; then base=$ch
+ elif [ "$ch" -ge 4 ] && [ "$ch" -le 19 ]; then base=$((64+ch-4))
+ else return 1; fi
+ cla=$(printf '%02X' "$((128+base))")
+ get=$(printf '%02XC00000' "$base")
+}
+exchange(){
+ cmd=$(printf '%sE29100%02X%s' "$cla" "$((${#1}/2))" "$1")
+ data= count=0
+ while [ "$count" -lt 64 ]; do
+  count=$((count+1))
+  raw=$(qmi --client-cid="$cid" --client-no-release-cid --uim-send-apdu="1,$ch,$cmd") || return 1
+  hex=$(echo "$raw" | sed -n 's/^Send APDU operation successfully completed: //p' | tr -d ': \r\n' | tr a-f A-F)
+  case "$hex" in *[!0-9A-F]*|'') return 1;; esac
+  [ "${#hex}" -ge 4 ] && [ $((${#hex}%2)) = 0 ] || return 1
+  body=${hex%????}; sw=${hex#"$body"}; data=$data$body
+  case "$sw" in
+   61??) cmd=$get${sw#61};;
+   9000|91??) return 0;;
+   *) return 1;;
+  esac
+ done
+ return 1
+}
+read_profiles(){
+ exchange "$1" || return 1
+ printf '%s\n' "$data" | awk -f "$A/tlv.awk" >"$D/list"
+}
+sizes=yes
+list_card(){
+ # SGP.22 v3 optional profileSize. Only retry the read, never a write.
+ if [ "$sizes" != yes ] || ! read_profiles BF2D0A5C085A9F709091929F25; then
+  sizes=no
+  read_profiles BF2D085C065A9F70909192 || return 1
+ fi
+ rows=$(tr '\n' ';' <"$D/list")
+}
+current(){
+ qmi --uim-read-transparent=0x3F00,0x2FE2 | awk '/Read result:/{getline;gsub(/[:[:space:]]/,"");print toupper($0);exit}'
+}
+cardinfo(){
+ chip=
+ if exchange BF2200; then
+  case "$data" in BF22*) [ "${#data}" -le 8192 ] && chip=$data;; esac
+ fi
+}
+open_card || abort channel
+if exchange BF3E035C015A; then
+ case "$data" in BF3E125A10????????????????????????????????) eid=${data#BF3E125A10};; esac
+fi
+list_card || abort list_error
+if [ "$action" = download ]; then
+ [ -n "$eid" ] || abort dl_input
+ state dl_auth
+ before=$(wc -l <"$D/list")
+ result=$("$A/download" "$cid" "$ch" "$eid") || result=dl_unknown
+ case "$result" in dl_*[!a-z_]*) result=dl_unknown;; dl_*) :;; *) result=dl_unknown;; esac
+ if list_card; then
+  after=$(wc -l <"$D/list")
+  case "$result" in dl_done|dl_pending) [ "$after" -gt "$before" ] || result=dl_verify;; esac
+  cardinfo
+ else
+  rows=
+  case "$result" in dl_done|dl_pending) result=dl_verify;; esac
+ fi
+ state "$result"
+ exit 0
+fi
+[ "$action" != refresh ] || { cardinfo; state ready; exit 0; }
+case "$target" in ''|*[!0-9F]*) abort missing;; esac
+record=$(grep "^$target|" "$D/list") || abort missing
+case "$action" in
+ delete)
+  [ -n "$eid" ] && [ "$eid" = "$3" ] || abort card_changed
+  [ "$(printf '%s' "$record" | cut -d'|' -f2)" = 00 ] || abort delete_active
+  state deleting
+  before=$(wc -l <"$D/list")
+  rows=
+  # ES10c DeleteProfile is irreversible. Never resend on timeout.
+  exchange "BF330C5A0A${target}" || abort delete_unknown
+  answer=$data
+  list_card || abort delete_unknown
+  cardinfo
+  case "$answer" in
+   BF3303800100) ;;
+   BF33038001??) abort delete_rejected;;
+   *) abort delete_unknown;;
+  esac
+  [ "$(wc -l <"$D/list")" -eq "$((before-1))" ] || abort delete_unknown
+  awk -F'|' -v i="$target" '("i"$1)==("i"i){exit 1}' "$D/list" || abort delete_unknown
+  state deleted; exit 0;;
+ rename)
+  n=$((${#nick}/2))
+  payload=$(printf 'BF29%02X5A0A%s90%02X%s' "$((14+n))" "$target" "$n" "$nick")
+  exchange "$payload" || abort rename_unknown
+  [ "$data" = BF2903800100 ] || abort rename_error
+  list_card || abort rename_unknown
+  awk -F'|' -v i="$target" -v n="$nick" '("i"$1)==("i"i)&&("n"$3)==("n"n){ok=1}END{exit !ok}' "$D/list" || abort rename_unknown
+  cardinfo; state renamed; exit 0;;
+ enable) cardinfo;;
+ *) abort missing;;
+esac
+case "$record" in *'|01|'*) state already; exit 0;; esac
+state switching
+# REFRESH can interrupt GET RESPONSE. Never resend EnableProfile.
+if exchange "BF3111A00C5A0A${target}8101FF"; then
+ case "$data" in BF3103800100) :;; BF31038001??) abort rejected;; esac
+fi
+close_card
+start=$(cut -d. -f1 /proc/uptime)
+while :; do
+ seconds=$(($(cut -d. -f1 /proc/uptime)-start))
+ [ "$seconds" -lt 30 ] || break
+ if [ "$(current)" = "$target" ]; then
+  rows=$(awk -F'|' -v i="$target" 'BEGIN{OFS="|";ORS=";"}{$2=(("i"$1)==("i"i)?"01":"00");print}' "$D/list")
+  state switched
+  exit 0
+ fi
+ state verifying
+ sleep 2
+done
+state unknown

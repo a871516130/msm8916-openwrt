@@ -1,0 +1,89 @@
+#!/bin/sh
+# Carry the settings and the history of linequality, the former name of missingtools, over.
+# Runs as /etc/uci-defaults/90-missingtools-migrate (and from install.sh); running it again
+# does nothing. /etc/linequality is left as it is. On failure the old config stays in place
+# and the exit code is not zero. Config files hold secrets: nothing of them is printed.
+
+OLD=/etc/config/linequality
+NEW=/etc/config/missingtools
+DEFAULT=/usr/share/missingtools/missingtools.default
+HOME_DIR=/etc/missingtools
+MARK=$HOME_DIR/.migrated-from-linequality
+BACKUP=$HOME_DIR/linequality.config.bak
+
+[ -e "$OLD" ] || { [ -d /etc/linequality ] && [ ! -e "$MARK" ]; } || exit 0
+
+umask 077
+tmp=
+running=
+
+fail() {
+	echo "missingtools: migration from linequality failed: $1" >&2
+	[ -z "$tmp" ] || rm -f "$tmp"
+	[ -z "$running" ] || /etc/init.d/linequality start >/dev/null 2>&1
+	exit 1
+}
+
+# copy_data FROM TO: the history files that TO does not have yet
+copy_data() {
+	[ -d "$1" ] || return 0
+	mkdir -p "$2" || return 1
+	[ "$1" -ef "$2" ] && return 0
+	for f in "$1"/hours-*.jsonl "$1"/days.jsonl "$1"/events.jsonl "$1"/speedtests.jsonl "$1"/state.json; do
+		[ -f "$f" ] || continue
+		[ -e "$2/${f##*/}" ] && continue
+		cp "$f" "$2/${f##*/}.tmp" && mv "$2/${f##*/}.tmp" "$2/${f##*/}" || {
+			rm -f "$2/${f##*/}.tmp"
+			return 1
+		}
+	done
+}
+
+# the old daemon writes its state on stop: copy only after it is gone
+if [ -x /etc/init.d/linequality ]; then
+	pgrep -f 'linequalityd\.uc' >/dev/null 2>&1 && running=1
+	/etc/init.d/linequality stop >/dev/null 2>&1
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		pgrep -f 'linequalityd\.uc' >/dev/null 2>&1 || break
+		sleep 1
+	done
+fi
+
+mkdir -p "$HOME_DIR" || fail "cannot create $HOME_DIR"
+
+src=/etc/linequality
+if [ -e "$OLD" ]; then
+	uci -q export linequality >/dev/null || fail "$OLD cannot be read"
+	src=$(uci -q get linequality.main.data_dir)
+	src=${src:-/etc/linequality}
+	src=${src%/}
+fi
+dst=$src
+[ "$src" != /etc/linequality ] || dst=$HOME_DIR
+
+# a missingtools config that somebody has changed wins over the old one
+if [ -e "$OLD" ] && { [ ! -e "$NEW" ] || cmp -s "$NEW" "$DEFAULT"; }; then
+	tmp=$HOME_DIR/missingtools.config.new
+	uci -q export linequality | sed \
+		-e '/^package /d' \
+		-e "s/^config linequality\$/config missingtools/" \
+		-e "s/^config linequality /config missingtools /" \
+		-e "s|^\([[:space:]]*option data_dir \)'/etc/linequality/\{0,1\}'\$|\1'$HOME_DIR'|" >"$tmp"
+	grep -q '^config missingtools' "$tmp" || fail "no settings found in $OLD"
+else
+	[ ! -e "$OLD" ] || echo "missingtools: $NEW has its own settings, not overwritten (old ones in $BACKUP)"
+	d=$(uci -q get missingtools.main.data_dir)
+	[ "$src" != /etc/linequality ] || dst=${d:-$HOME_DIR}
+fi
+
+copy_data "$src" "$dst" || fail "cannot copy the history from $src to $dst"
+
+if [ -e "$OLD" ]; then
+	cp "$OLD" "$BACKUP" && chmod 600 "$BACKUP" || fail "cannot back up $OLD"
+	[ -z "$tmp" ] || mv "$tmp" "$NEW" || fail "cannot write $NEW"
+	[ ! -x /etc/init.d/linequality ] || /etc/init.d/linequality disable >/dev/null 2>&1
+	rm -f "$OLD" || fail "cannot remove $OLD"
+fi
+: >"$MARK"
+echo "missingtools: settings and history of linequality migrated"
+exit 0

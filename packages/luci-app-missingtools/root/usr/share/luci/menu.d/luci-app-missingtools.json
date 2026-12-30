@@ -1,0 +1,49 @@
+{
+	"admin/status/missingtools": {
+		"title": "线路质量工具",
+		"order": 60,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-missingtools"
+			],
+			"uci": {
+				"missingtools": true
+			}
+		}
+	},
+	"admin/status/missingtools/overview": {
+		"title": "线路质量",
+		"order": 1,
+		"action": {
+			"type": "view",
+			"path": "missingtools/overview"
+		}
+	},
+	"admin/status/missingtools/wifi": {
+		"title": "Wi-Fi 信道",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "missingtools/wifi"
+		}
+	},
+	"admin/status/missingtools/report": {
+		"title": "报告",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "missingtools/report"
+		}
+	},
+	"admin/status/missingtools/settings": {
+		"title": "设置",
+		"order": 4,
+		"action": {
+			"type": "view",
+			"path": "missingtools/settings"
+		}
+	}
+}

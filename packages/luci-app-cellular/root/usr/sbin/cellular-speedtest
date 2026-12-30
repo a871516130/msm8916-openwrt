@@ -1,0 +1,106 @@
+#!/bin/sh
+# 借鉴 RieGan/luci-app-cellular 的 speedtest.uc：绑定到蜂窝接口测速，
+# 并在下载/上传的同时额外打 ping，得到"负载下延迟"（空闲 vs 下载 vs 上传）。
+# 最近 50 条结果存 /root/log/cellular-speedtests.jsonl，供 LuCI 展示。
+#
+# 用法：cellular-speedtest          （后台执行，结果写进度文件与历史）
+
+PROG=/tmp/cellular-speedtest-progress
+HIST=/root/log/cellular-speedtests.jsonl
+PAYLOAD=/tmp/cellular-speedtest-payload.bin
+DEV=wwan0
+PING_TARGET=$(uci -q get cellular.speedtest.ping_target 2>/dev/null)
+[ -n "$PING_TARGET" ] || PING_TARGET=1.1.1.1
+
+step() { echo "$1" >> "$PROG"; }
+
+ping_stat() {
+	# 输出 "avg max"；失败则 "0 0"
+	ping -I "$DEV" -c 4 -W 1 "$PING_TARGET" 2>/dev/null \
+		| awk -F'/' '/rtt min\/avg\/max/ {printf "%.1f %.1f\n", $3, $4; exit}'
+}
+
+pick_server() {
+	local custom
+	custom=$(uci -q get cellular.speedtest.url 2>/dev/null)
+	if [ -n "$custom" ]; then
+		printf '%s\n%s\n' "${custom%|*}" "${custom#*|}"
+		return 0
+	fi
+	# Ookla 服务器列表（RieGan 同款思路，国内通常可直连）
+	local api
+	api=$(curl -4 --interface "$DEV" -sS --max-time 8 \
+		"https://www.speedtest.net/api/js/servers?engine=js&limit=5" 2>/dev/null)
+	if [ -n "$api" ]; then
+		local u
+		u=$(printf '%s' "$api" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*upload[^"]*\)".*/\1/p' | head -1)
+		if [ -n "$u" ]; then
+			printf '%s|%s\n' "${u%upload*}download.php" "$u"
+			return 0
+		fi
+	fi
+	echo "https://speed.cloudflare.com/__down?bytes=10000000|https://speed.cloudflare.com/__up"
+}
+
+: > "$PROG"
+step "开始：绑定 $DEV，目标 $PING_TARGET"
+
+if [ ! -d /sys/class/net/"$DEV" ]; then
+	step "error: 未找到 $DEV 接口"
+	exit 1
+fi
+
+# 空闲延迟
+step "测量空闲延迟..."
+idle=$(ping_stat)
+idle_ms=${idle% *}
+[ -n "$idle_ms" ] || idle_ms=0
+
+servers=$(pick_server)
+dl_url=${servers%%|*}
+ul_url=${servers#*|}
+step "测速服务器: $dl_url"
+
+# 生成 1 MB 随机载荷（上传测速用）
+dd if=/dev/urandom of="$PAYLOAD" bs=1k count=1024 2>/dev/null
+
+# 下载测速（后台）+ 负载下 ping
+step "测量下载与负载下延迟..."
+curl -4 --interface "$DEV" -sS --max-time 15 -o /dev/null \
+	-w '%{speed_download}\n' "$dl_url" > /tmp/cellular-speedtest-dl.txt 2>/dev/null &
+DL_PID=$!
+sleep 2
+loaded_d=$(ping_stat)
+down_ms=${loaded_d% *}
+down_max=${loaded_d#* }
+[ -n "$down_ms" ] || down_ms=0
+[ -n "$down_max" ] || down_max=0
+wait "$DL_PID"
+dl_bs=$(cat /tmp/cellular-speedtest-dl.txt 2>/dev/null | awk 'NR==1{print int($1)}')
+rm -f /tmp/cellular-speedtest-dl.txt
+dl_mbps=$(awk -v b="${dl_bs:-0}" 'BEGIN{printf "%.2f", b*8/1000000}')
+
+# 上传测速（后台）+ 负载下 ping
+step "测量上传与负载下延迟..."
+curl -4 --interface "$DEV" -sS --max-time 15 -o /dev/null \
+	-w '%{speed_upload}\n' -X POST --data-binary @"$PAYLOAD" "$ul_url" \
+	> /tmp/cellular-speedtest-ul.txt 2>/dev/null &
+UL_PID=$!
+sleep 2
+loaded_u=$(ping_stat)
+up_ms=${loaded_u% *}
+up_max=${loaded_u#* }
+[ -n "$up_ms" ] || up_ms=0
+[ -n "$up_max" ] || up_max=0
+wait "$UL_PID"
+ul_bs=$(cat /tmp/cellular-speedtest-ul.txt 2>/dev/null | awk 'NR==1{print int($1)}')
+rm -f /tmp/cellular-speedtest-ul.txt "$PAYLOAD"
+ul_mbps=$(awk -v b="${ul_bs:-0}" 'BEGIN{printf "%.2f", b*8/1000000}')
+
+mkdir -p /root/log
+printf '{"time":"%s","down":%s,"up":%s,"idle_ms":%s,"down_ms":%s,"down_max":%s,"up_ms":%s,"up_max":%s}\n' \
+	"$(date '+%Y-%m-%d %H:%M:%S')" "$dl_mbps" "$ul_mbps" \
+	"$idle_ms" "$down_ms" "$down_max" "$up_ms" "$up_max" >> "$HIST"
+tail -50 "$HIST" > "$HIST.tmp" && mv "$HIST.tmp" "$HIST"
+
+step "done: ↓$dl_mbps Mbps ↑$ul_mbps Mbps | 空闲 ${idle_ms}ms / 下载 ${down_ms}ms / 上传 ${up_ms}ms"

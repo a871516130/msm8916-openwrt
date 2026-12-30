@@ -1,0 +1,82 @@
+#!/bin/sh
+# 借鉴 RieGan/luci-app-cellular 的 ackqueue.uc：给蜂窝上行小 TCP ACK
+# 单独划一条 400kbit 的 cake(ack-filter) 通道，减少大流量上传时 ACK 被
+# 排队拖慢导致的吞吐/RTT 恶化。默认关闭，需在"高级蜂窝网络"页勾选启用；
+# 若 netsteer 已在管 qdisc，则自动跳过以免互相覆盖。
+#
+# 用法：cellular-ackqueue {start|stop|status}
+
+DEV=wwan0
+HANDLE=ce11:
+TABLE=inet_cellular_ack
+KBIT=400
+
+enabled() { [ "$(uci -q get cellular.ackqueue 2>/dev/null)" = "1" ]; }
+
+root_qdisc() {
+	tc -j qdisc show dev "$DEV" 2>/dev/null \
+		| sed -n 's/.*"kind":"\([^"]*\)".*/\1/p' | head -1
+}
+
+installed() {
+	tc qdisc show dev "$DEV" 2>/dev/null | grep -q "handle $HANDLE"
+}
+
+stop() {
+	nft delete table inet cellular_ack 2>/dev/null
+	if installed; then
+		tc qdisc del dev "$DEV" root 2>/dev/null
+	fi
+	logger -t cellular-ackqueue "stopped on $DEV"
+}
+
+start() {
+	enabled || { stop; return 0; }
+	[ -d /sys/class/net/"$DEV" ] || return 1
+	# 不与 netsteer / SQM 的 qdisc 管理冲突
+	if [ -x /etc/init.d/netsteer ] && /etc/init.d/netsteer enabled 2>/dev/null; then
+		logger -t cellular-ackqueue "netsteer enabled, skip"
+		return 0
+	fi
+	installed && return 0
+	case "$(root_qdisc)" in
+		noqueue|fq_codel|pfifo_fast|mq|"") ;;
+		*) logger -t cellular-ackqueue "root qdisc $(root_qdisc) not compatible, skip"; return 0 ;;
+	esac
+
+	tc qdisc replace dev "$DEV" root handle "$HANDLE" htb default 2 2>/dev/null || return 1
+	tc class add dev "$DEV" parent "${HANDLE}" classid "${HANDLE}1" htb \
+		rate "${KBIT}kbit" ceil "${KBIT}kbit" 2>/dev/null
+	tc qdisc add dev "$DEV" parent "${HANDLE}1" cake bandwidth "${KBIT}kbit" \
+		besteffort nat ack-filter 2>/dev/null
+	tc class add dev "$DEV" parent "${HANDLE}" classid "${HANDLE}2" htb \
+		rate 100mbit ceil 100mbit 2>/dev/null
+	tc qdisc add dev "$DEV" parent "${HANDLE}2" fq_codel 2>/dev/null
+
+	nft -f - <<'EOF' 2>/dev/null
+table inet cellular_ack {
+	chain postrouting {
+		type filter hook postrouting priority 300; policy accept;
+		oifname "wwan0" meta l4proto tcp meta length < 81 \
+			tcp flags & (syn|fin|rst|psh|ack) == ack \
+			meta priority set 0xce11:1
+	}
+}
+EOF
+	logger -t cellular-ackqueue "started on $DEV (${KBIT}kbit ACK class)"
+}
+
+status() {
+	if installed; then
+		echo "enabled ($DEV ${HANDLE}1 cake ${KBIT}kbit ack-filter)"
+	else
+		echo "disabled"
+	fi
+}
+
+case "$1" in
+	start) start ;;
+	stop) stop ;;
+	status) status ;;
+	*) echo "usage: cellular-ackqueue {start|stop|status}" ;;
+esac

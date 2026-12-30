@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# 蜂窝上行 ACK 优先队列（默认关闭，在高级蜂窝网络页勾选启用）
+START=96
+STOP=10
+
+start() {
+	/usr/sbin/cellular-ackqueue start
+}
+
+stop() {
+	/usr/sbin/cellular-ackqueue stop
+}

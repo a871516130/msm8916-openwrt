@@ -1,0 +1,1 @@
+{"admin/network/esim801":{"title":"eSIM 管理","order":65,"action":{"type":"view","path":"esim801"},"depends":{"acl":["luci-app-esim"]}}}

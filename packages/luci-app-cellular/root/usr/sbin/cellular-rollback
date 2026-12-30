@@ -1,0 +1,111 @@
+#!/bin/sh
+# 借鉴 RieGan/luci-app-cellular 的 rollback.uc：修改 APN/网络模式/运营商/
+# 运行期频段后启动守护，等待 90 秒确认注册并拿到 IPv4 地址；未恢复则
+# 自动回退到改动前的快照，避免因参数不兼容导致长时间断网。
+#
+# 用法：
+#   cellular-rollback snapshot <标签>   保存当前配置快照
+#   cellular-rollback watch <标签>      后台等待并按需回退（最长 90 秒）
+#   cellular-rollback cancel            清除快照与状态
+#   cellular-rollback status            输出最近一次状态
+
+SNAP=/tmp/cellular-rollback.snap
+STAT=/tmp/cellular-rollback.status
+DEVICE=qcom-soc
+WAIT=90
+
+uci_get() { uci -q get "$1" 2>/dev/null; }
+
+snapshot() {
+	local tag="${1:-manual}"
+	{
+		echo "tag=$tag"
+		echo "apn=$(uci_get network.modem.apn)"
+		echo "bands=$(uci_get cellular.bands)"
+		echo "allowed_mode=$(uci_get qcom-carrier-autocfg.main.allowed_mode)"
+		echo "preferred_mode=$(uci_get qcom-carrier-autocfg.main.preferred_mode)"
+		echo "current_bands=$(mmcli -m "$DEVICE" --output-keyvalue 2>/dev/null \
+			| sed -n 's/^modem\.3gpp\.current-bands\.value\[0\]:[[:space:]]*//p' | head -1)"
+		if [ -f /etc/qcom-carrier-autocfg/force-carrier ]; then
+			echo "force_carrier=$(head -1 /etc/qcom-carrier-autocfg/force-carrier)"
+		else
+			echo "force_carrier="
+		fi
+	} > "$SNAP"
+	echo "pending $tag 已保存配置快照，等待 ${WAIT}s 联网确认" > "$STAT"
+}
+
+connected() {
+	local reg
+	reg=$(mmcli -m "$DEVICE" --output-keyvalue 2>/dev/null \
+		| sed -n 's/^modem\.3gpp\.registration-state:[[:space:]]*//p' | head -1)
+	case "$reg" in
+		registered|home|roaming|searching|"") ;;
+		*) return 1 ;;
+	esac
+	[ "$reg" = "registered" ] || [ "$reg" = "home" ] || [ "$reg" = "roaming" ] || return 1
+	[ "$(cat /sys/class/net/wwan0/operstate 2>/dev/null)" = "up" ] || return 1
+	ip -4 addr show dev wwan0 2>/dev/null | grep -q "inet " || return 1
+	return 0
+}
+
+restore() {
+	[ -f "$SNAP" ] || return 1
+	local apn bands am pm cb fc
+	apn=$(sed -n 's/^apn=//p' "$SNAP")
+	bands=$(sed -n 's/^bands=//p' "$SNAP")
+	am=$(sed -n 's/^allowed_mode=//p' "$SNAP")
+	pm=$(sed -n 's/^preferred_mode=//p' "$SNAP")
+	cb=$(sed -n 's/^current_bands=//p' "$SNAP")
+	fc=$(sed -n 's/^force_carrier=//p' "$SNAP")
+
+	uci -q set network.modem.apn="$apn"
+	uci -q set cellular.bands="$bands"
+	uci -q set qcom-carrier-autocfg.main.allowed_mode="$am"
+	uci -q set qcom-carrier-autocfg.main.preferred_mode="$pm"
+	uci -q commit network
+	uci -q commit cellular
+	uci -q commit qcom-carrier-autocfg
+
+	if [ -n "$fc" ]; then
+		printf '%s\n' "$fc" > /etc/qcom-carrier-autocfg/force-carrier
+	else
+		rm -f /etc/qcom-carrier-autocfg/force-carrier
+	fi
+	/etc/init.d/network reload >/dev/null 2>&1
+	/etc/init.d/cellular-data restart >/dev/null 2>&1
+	/etc/init.d/qcom-carrier-autocfg restart >/dev/null 2>&1
+	if [ -n "$cb" ]; then
+		mmcli -m "$DEVICE" --set-current-bands="$cb" >/dev/null 2>&1
+	fi
+	rm -f "$SNAP"
+}
+
+watch() {
+	local tag="${1:-manual}" i
+	[ -f "$SNAP" ] || { echo "idle" > "$STAT"; return 0; }
+	i=0
+	while [ "$i" -lt "$WAIT" ]; do
+		if connected; then
+			echo "ok $tag 已联网，无需回退" > "$STAT"
+			rm -f "$SNAP"
+			return 0
+		fi
+		i=$((i + 5))
+		sleep 5
+	done
+	if restore; then
+		echo "rolled-back $tag ${WAIT}s 内未恢复联网，已自动回退到原配置" > "$STAT"
+	else
+		echo "failed $tag ${WAIT}s 内未恢复联网，且回退快照缺失" > "$STAT"
+	fi
+}
+
+case "$1" in
+	snapshot) snapshot "$2" ;;
+	watch) watch "$2" ;;
+	restore) restore && echo "已手动回退" ;;
+	cancel) rm -f "$SNAP" "$STAT"; echo "idle" ;;
+	status) cat "$STAT" 2>/dev/null || echo "idle" ;;
+	*) echo "usage: cellular-rollback {snapshot TAG|watch TAG|restore|cancel|status}" ;;
+esac

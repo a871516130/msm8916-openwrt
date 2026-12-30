@@ -1,0 +1,14 @@
+#!/bin/sh
+# MF32LT 的蜂窝 WAN 是 wwan0；sqm-scripts 默认占位节 interface=eth1 在
+# 本板上不存在，一旦被 netsteer 场景启用就会每十几秒刷
+# "SQM: ERROR: eth1 does currently not exist"。这里把默认队列指向 wwan0
+# 并保持关闭，直到用户在 netsteer 里主动选择整形场景。
+sec=$(uci -q show sqm 2>/dev/null | grep -E "=queue$|=sqm$" | head -1 | cut -d. -f2 | cut -d= -f1)
+if [ -n "$sec" ]; then
+	uci -q set "sqm.$sec.interface=wwan0"
+	uci -q set "sqm.$sec.enabled=0"
+	uci -q set "sqm.$sec.download=120000"
+	uci -q set "sqm.$sec.upload=40000"
+	uci -q commit sqm
+fi
+exit 0

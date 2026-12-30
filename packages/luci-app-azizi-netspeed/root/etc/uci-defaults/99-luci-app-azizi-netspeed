@@ -1,0 +1,6 @@
+#!/bin/sh
+mkdir -p /root/azizi_netspeed/usage /root/azizi_netspeed/bwlimit
+chmod 755 /root/azizi_netspeed/usage/azizi_netspeed_save.sh /root/azizi_netspeed/bwlimit/apply_limits.sh 2>/dev/null
+grep -q "azizi_netspeed_save.sh" /etc/crontabs/root 2>/dev/null || \
+	echo "59 23 * * * /root/azizi_netspeed/usage/azizi_netspeed_save.sh" >> /etc/crontabs/root
+exit 0
