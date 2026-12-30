@@ -11,7 +11,7 @@ HANDLE=ce11:
 TABLE=inet_cellular_ack
 KBIT=400
 
-enabled() { [ "$(uci -q get cellular.ackqueue 2>/dev/null)" = "1" ]; }
+enabled() { [ "$(uci -q get cellular.main.ackqueue 2>/dev/null)" = "1" ]; }
 
 root_qdisc() {
 	tc -j qdisc show dev "$DEV" 2>/dev/null \

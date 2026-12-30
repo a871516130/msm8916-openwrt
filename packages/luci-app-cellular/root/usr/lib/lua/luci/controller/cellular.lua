@@ -36,7 +36,8 @@ end
 function action_rollback_status()
 	luci.http.prepare_content("text/plain; charset=utf-8")
 	local d = luci.sys.exec("/usr/sbin/cellular-rollback status 2>/dev/null") or "idle"
-	luci.http.write(d:gsub("%s+$", ""))
+	local s = d:gsub("%s+$", "")
+	luci.http.write(s)
 end
 
 function action_speedtest_progress()
@@ -48,7 +49,8 @@ function action_speedtest_progress()
 	end
 	local d = f:read("*a")
 	f:close()
-	luci.http.write(d and d:gsub("%s+$", "") or "idle")
+	local s = d and d:gsub("%s+$", "") or "idle"
+	luci.http.write(s)
 end
 
 -- 读取 QCN 刷入流程进度（qcn-flash 写入 /tmp/qcn-progress）。
@@ -62,7 +64,8 @@ function action_qcn_progress()
 	end
 	local d = f:read("*a")
 	f:close()
-	luci.http.write(d and d:gsub("%s+$", "") or "idle")
+	local s = d and d:gsub("%s+$", "") or "idle"
+	luci.http.write(s)
 end
 
 -- 读取 IMEI 写入流程进度（imei-write-flow 写入 /tmp/imei-progress）。
@@ -76,7 +79,8 @@ function action_imei_progress()
 	end
 	local d = f:read("*a")
 	f:close()
-	luci.http.write(d and d:gsub("%s+$", "") or "idle")
+	local s = d and d:gsub("%s+$", "") or "idle"
+	luci.http.write(s)
 end
 
 -- modem 设备名：与 luci-proto-modemmanager(modemstatus.lua)、
@@ -1012,7 +1016,7 @@ function action_status()
 			local out = tostring(luci.sys.exec("mmcli -m " .. DEVICE
 				.. " --set-current-bands='" .. list .. "' 2>&1"))
 			if out:find("successfully", 1, true) then
-				luci.sys.exec("uci -q set cellular.bands='" .. list
+				luci.sys.exec("uci -q set cellular.main.bands='" .. list
 					.. "' && uci -q commit cellular")
 				guard_watch("bands:" .. list)
 				bmsg = luci.util.urlencode("频段已设置: "
@@ -1096,7 +1100,7 @@ function action_status()
 	-- ACK 优先队列（借鉴 RieGan ackqueue.uc，默认关闭）
 	if act == "ackqueue" then
 		local on = (luci.http.formvalue("on") == "1") and "1" or "0"
-		luci.sys.exec("uci -q set cellular.ackqueue='" .. on .. "' && uci -q commit cellular")
+		luci.sys.exec("uci -q set cellular.main.ackqueue='" .. on .. "' && uci -q commit cellular")
 		luci.sys.exec("/etc/init.d/cellular-ackqueue " .. ((on == "1") and "start" or "stop"))
 		luci.http.redirect(luci.dispatcher.build_url("admin", "status", "cellular")
 			.. "?msg=" .. luci.util.urlencode((on == "1")
@@ -1193,7 +1197,7 @@ function action_status()
 	-- 借鉴 RieGan：自动回滚守护状态、负载下测速历史、ACK 优先队列状态
 	d.rollback = (run("/usr/sbin/cellular-rollback status 2>/dev/null") or "idle"):gsub("%s+$", "")
 	d.ackqueue = (run("/usr/sbin/cellular-ackqueue status 2>/dev/null") or "disabled"):gsub("%s+$", "")
-	local aq = (luci.sys.exec("uci -q get cellular.ackqueue 2>/dev/null") or ""):gsub("%s+", "")
+	local aq = (luci.sys.exec("uci -q get cellular.main.ackqueue 2>/dev/null") or ""):gsub("%s+", "")
 	d.ackqueue_enabled = (aq == "1")
 	d.speedtest_rows = {}
 	local hf = io.open("/root/log/cellular-speedtests.jsonl", "r")

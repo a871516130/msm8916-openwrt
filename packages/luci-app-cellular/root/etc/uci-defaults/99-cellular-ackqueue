@@ -1,0 +1,8 @@
+#!/bin/sh
+# 保证 cellular 配置段存在（ACK 优先队列开关默认关闭）
+uci -q get cellular.main.ackqueue >/dev/null 2>&1 || {
+	uci -q get cellular.main >/dev/null 2>&1 || uci -q set cellular.main=cellular
+	uci -q set cellular.main.ackqueue='0'
+	uci -q commit cellular
+}
+exit 0

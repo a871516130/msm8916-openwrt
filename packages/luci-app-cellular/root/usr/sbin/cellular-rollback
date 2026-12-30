@@ -21,7 +21,7 @@ snapshot() {
 	{
 		echo "tag=$tag"
 		echo "apn=$(uci_get network.modem.apn)"
-		echo "bands=$(uci_get cellular.bands)"
+		echo "bands=$(uci_get cellular.main.bands)"
 		echo "allowed_mode=$(uci_get qcom-carrier-autocfg.main.allowed_mode)"
 		echo "preferred_mode=$(uci_get qcom-carrier-autocfg.main.preferred_mode)"
 		echo "current_bands=$(mmcli -m "$DEVICE" --output-keyvalue 2>/dev/null \
@@ -60,7 +60,7 @@ restore() {
 	fc=$(sed -n 's/^force_carrier=//p' "$SNAP")
 
 	uci -q set network.modem.apn="$apn"
-	uci -q set cellular.bands="$bands"
+	uci -q set cellular.main.bands="$bands"
 	uci -q set qcom-carrier-autocfg.main.allowed_mode="$am"
 	uci -q set qcom-carrier-autocfg.main.preferred_mode="$pm"
 	uci -q commit network
