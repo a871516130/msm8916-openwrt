@@ -104,6 +104,12 @@ msgstr "允许 SSR 重启（调制解调器子系统重置）"
 msgid "Stage-3 ladder: restart the modem remoteproc. Android’s stock bam_dmux calls subsystem_restart(\"modem\") on the same A2 timeout sites, so this is parity. Disable ONLY if you want the modem state frozen for post-mortem analysis."
 msgstr "第三阶段：重启调制解调器 remoteproc。原厂 Android 的 bam_dmux 在相同的 A2 超时点调用 subsystem_restart(\"modem\")，因此这是对等行为。仅当您需要冻结调制解调器状态进行事后分析时才禁用。"
 
+msgid "Carrier IPv4 black-hole recovery (seconds)"
+msgstr "运营商 IPv4 黑洞恢复（秒）"
+
+msgid "Confirmed native IPv4 outage while IPv6 still works and no CLAT fallback is active: wait this long before running a bounded async modem SSR (max 2 attempts, 300s cooldown). Set 0 to disable the bounded IPv4 recovery path."
+msgstr "已确认原生 IPv4 中断、IPv6 仍可用且 CLAT 回退未生效时：等待此时长后执行有界异步调制解调器 SSR（最多 2 次，冷却 300 秒）。设为 0 可禁用此 IPv4 恢复路径。"
+
 msgid "Bearer-down redrive (seconds)"
 msgstr "承载断开重驱（秒）"
 

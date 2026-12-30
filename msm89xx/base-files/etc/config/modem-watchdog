@@ -105,6 +105,11 @@ config recovery 'recovery'
 	option clat_fallback '0'
 	option clat_prefix ''
 
+	# Confirmed native IPv4 black-hole (IPv6 alive, no working CLAT) to tolerate
+	# before a bounded async modem SSR (max 2 attempts per outage, 300s cooldown).
+	# 0 disables the bounded IPv4 recovery path.
+	option carrier_v4_recover_secs '120'
+
 	# NOTE: the pre-emptive SSR (preemptive_ssr_enabled / preemptive_ssr_interval)
 	# and the himi_ok_* keys are GONE.  The pre-emptive SSR existed only to defer
 	# the ~900 s lte_ml1 fatal; the root-cause fix is the HMUF02-V5-only HiMI_OK guard

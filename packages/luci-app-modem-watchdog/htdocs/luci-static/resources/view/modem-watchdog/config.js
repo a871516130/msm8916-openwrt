@@ -149,6 +149,15 @@ return view.extend({
         o.default = '1';
         o.rmempty = false;
 
+        o = s.option(form.Value, 'carrier_v4_recover_secs',
+                     _('Carrier IPv4 black-hole recovery (seconds)'));
+        o.datatype = 'range(0,600)';
+        o.placeholder = '120';
+        o.description = _('Confirmed native IPv4 outage while IPv6 still works '
+            + 'and no CLAT fallback is active: wait this long before running a '
+            + 'bounded async modem SSR (max 2 attempts, 300s cooldown). '
+            + 'Set 0 to disable the bounded IPv4 recovery path.');
+
         o = s.option(form.Value, 'bearer_down_recover_secs',
                      _('Bearer-down redrive (seconds)'));
         o.datatype = 'range(5,600)';
