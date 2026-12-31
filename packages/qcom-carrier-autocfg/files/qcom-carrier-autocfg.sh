@@ -22,9 +22,14 @@ Files:
   /usr/share/qcom-carrier-autocfg/apns.tsv        shipped carrier table
   /etc/qcom-carrier-autocfg/custom-apns.tsv       local overrides
   /etc/qcom-carrier-autocfg/stored-imsi           last provisioned IMSI
+  /etc/qcom-carrier-autocfg/mcfg-uploaded         PDC entries this package
+                                                  uploaded (id version size)
 
 Options:
-  -h, --help   Show this help and exit
+  -h, --help          Show this help and exit
+  --restore-mcfg      List PDC entries this package uploaded and restore the
+                      factory mcfg_autoselect_by_uim value; add --delete to
+                      remove them
 
 Log:  logread -e carrier-autocfg
 USAGE
@@ -204,7 +209,41 @@ lookup_carrier_profile() {
 
 MCFG_DIR=/lib/firmware/modem_pr/mcfg/configs
 MCFG_ATTEMPTS=/etc/qcom-carrier-autocfg/mbn-attempts
+MCFG_OWNED=/etc/qcom-carrier-autocfg/mcfg-owned
+MCFG_UPLOADED=/etc/qcom-carrier-autocfg/mcfg-uploaded
 MCFG_MAX_ATTEMPTS=3
+
+# Config IDs this package uploaded, one "id version size" record per line.
+# Version and size are stored with the ID so a recycled ID after a store
+# reset cannot be mistaken for ours.  Provenance, not version, decides which
+# config of a carrier is the factory one (issue #206 follow-up).
+mcfg_uploaded_ids() {
+	[ -f "$MCFG_UPLOADED" ] || return 0
+	awk '{ print $1 }' "$MCFG_UPLOADED"
+}
+
+mcfg_record_upload() {
+	local id="$1" ver="$2" size="$3"
+
+	[ -n "$id" ] || return 0
+	mkdir -p "${MCFG_UPLOADED%/*}" 2>/dev/null
+	if [ -f "$MCFG_UPLOADED" ]; then
+		awk -v id="$id" '$1 != id' "$MCFG_UPLOADED" > "$MCFG_UPLOADED.tmp" &&
+			printf '%s %s %s\n' "$id" "${ver:--}" "${size:--}" >> "$MCFG_UPLOADED.tmp" &&
+			mv "$MCFG_UPLOADED.tmp" "$MCFG_UPLOADED"
+	else
+		printf '%s %s %s\n' "$id" "${ver:--}" "${size:--}" > "$MCFG_UPLOADED"
+	fi
+}
+
+mcfg_forget_upload() {
+	local id="$1"
+
+	[ -f "$MCFG_UPLOADED" ] && [ -n "$id" ] || return 0
+	awk -v id="$id" '$1 != id' "$MCFG_UPLOADED" > "$MCFG_UPLOADED.tmp" &&
+		mv "$MCFG_UPLOADED.tmp" "$MCFG_UPLOADED"
+	[ -s "$MCFG_UPLOADED" ] || rm -f "$MCFG_UPLOADED"
+}
 
 mbn_file() {
 	local rel="$1"
@@ -237,6 +276,73 @@ pdc_id_for_size() {
 		awk -v want="$2" '$1 == want { print $2; exit }'
 }
 
+# "version size" of a config ID ("" if absent).
+pdc_info_for_id() {
+	qmi_retry qmicli -p -d "$1" --pdc-list-configs=software 2>/dev/null | awk -v want="$2" '
+		/^[[:space:]]*Size:/    { s = $2 }
+		/^[[:space:]]*Version:/ { v = $2 }
+		/^[[:space:]]*ID:/      { if ($2 == want) { print v " " s; exit } }'
+}
+
+# Carrier segment of an MBN path: generic/<region>/<carrier>/.../mcfg_sw.mbn
+pdc_carrier_token() {
+	printf '%s\n' "$1" | awk -F/ '{ print $3 }'
+}
+
+# Config ID of the config to activate for this carrier ("" if none).
+# Prefer a config this package did not upload, then the lowest version among
+# those; if every match is ours, activate the lowest of ours instead of
+# uploading another duplicate.
+pdc_id_for_carrier() {
+	local qmi="$1" rel="$2" token own
+
+	token=$(pdc_carrier_token "$rel")
+	[ -n "$token" ] || return 1
+	own=$(mcfg_uploaded_ids | tr '\n' ' ')
+
+	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
+	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" -v own="$own" '
+		function has_token(desc, t,   n, a, i) {
+			n = split(tolower(desc), a, /[^a-z0-9]+/)
+			for (i = 1; i <= n; i++)
+				if (a[i] == t)
+					return 1
+			return 0
+		}
+		function is_ours(id,   n, a, i) {
+			if (own == "")
+				return 0
+			n = split(own, a, " ")
+			for (i = 1; i <= n; i++)
+				if (a[i] == id)
+					return 1
+			return 0
+		}
+		function lower(v, bv) {
+			return bv == "" || length(v) < length(bv) ||
+			       (length(v) == length(bv) && v < bv)
+		}
+		/^[[:space:]]*Description:/ {
+			d = $0
+			sub(/^[[:space:]]*Description:[[:space:]]*/, "", d)
+			sub(/[[:space:]]+$/, "", d)
+		}
+		/^[[:space:]]*Version:/ { v = $2 }
+		/^[[:space:]]*ID:/ {
+			if (has_token(d, tok)) {
+				if (is_ours($2)) {
+					if (lower(v, own_v)) { own_id = $2; own_v = v }
+				} else if (lower(v, best_v)) {
+					best = $2; best_v = v
+				}
+			}
+		}
+		END {
+			if (best != "")       print best
+			else if (own_id != "") print own_id
+		}'
+}
+
 # 0 = the modem is publishing the IMS application service.
 ims_stack_present() {
 	qrtr-lookup 2>/dev/null | awk '$1 == 33 { found = 1 } END { exit found ? 0 : 1 }'
@@ -256,7 +362,30 @@ set_mcfg_autoselect_off() {
 	sleep 3
 
 	cur=$(diag_efs get "$p" 2>/dev/null | tail -n 1 | sed 's/.*== //' | tr -d ' \r')
-	[ "$cur" = "00" ]
+	[ "$cur" = "00" ] || return 1
+
+	# Remember that this package cleared it, so stop/--restore-mcfg can put
+	# the factory value back.  A unit that already had 00 is not ours to
+	# restore and is deliberately not marked.
+	: > "$MCFG_OWNED"
+	return 0
+}
+
+restore_mcfg_autoselect() {
+	local keep_marker="${1:-}" p=/nv/item_files/mcfg/mcfg_autoselect_by_uim cur
+
+	[ -f "$MCFG_OWNED" ] || return 0
+
+	cur=$(diag_efs get "$p" 2>/dev/null | tail -n 1 | sed 's/.*== //' | tr -d ' \r')
+	if [ "$cur" != "05" ]; then
+		printf '\005' > /tmp/mcfg-autoselect.bin
+		diag_efs put /tmp/mcfg-autoselect.bin "$p" --force >/dev/null 2>&1
+		rm -f /tmp/mcfg-autoselect.bin
+		diag_logtool req 4b13300001002f00 0x4b >/dev/null 2>&1
+		sleep 3
+	fi
+	[ "$keep_marker" = "keep" ] || rm -f "$MCFG_OWNED"
+	log "MCFG auto-selection by SIM restored to the factory value (05)."
 }
 
 # The activation resets the modem; the caller touches the bearer right after.
@@ -326,11 +455,16 @@ provision_carrier_mbn() {
 	set_mcfg_autoselect_off ||
 		log "WARNING: could not disable MCFG auto-selection by SIM; the activation may revert."
 
-	id=$(pdc_id_for_size "$qmi" "$want")
-	if [ -z "$id" ]; then
+	id=$(pdc_id_for_carrier "$qmi" "$rel")
+	if [ -n "$id" ]; then
+		log "Using the existing PDC config $id for this carrier (no upload)."
+	else
 		log "Uploading $rel to the PDC store..."
 		qmi_retry qmicli -p -d "$qmi" --pdc-load-config="$file" >/dev/null 2>&1
 		id=$(pdc_id_for_size "$qmi" "$want")
+		# Record before activating: if activation fails the entry is still
+		# in the store and the next boot must not treat it as factory.
+		[ -n "$id" ] && mcfg_record_upload "$id" "$(pdc_info_for_id "$qmi" "$id" | cut -d' ' -f1)" "$want"
 	fi
 	if [ -z "$id" ]; then
 		log "WARNING: the PDC store did not accept $rel."
@@ -959,6 +1093,104 @@ connect_bearer() {
 
 # tests/qcom-carrier-autocfg sources this file to exercise provision_network
 # against a stub uci; stop before the daemon loop in that case.
+# Undo what this package uploaded to the PDC store and restore the factory
+# mcfg_autoselect_by_uim value.  Deletion needs --delete because a PDC entry
+# cannot be restored once it is gone.
+restore_mcfg() {
+	local qmi="$1" do_delete="$2" rows dup own
+
+	qmi=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
+	[ -n "$qmi" ] || {
+		echo "No QMI device found." >&2
+		return 1
+	}
+
+	rows=$(qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null | awk '
+		/^[[:space:]]*Description:/ { d = $0; sub(/^[[:space:]]*Description:[[:space:]]*/, "", d); sub(/[[:space:]]+$/, "", d) }
+		/^[[:space:]]*Version:/     { v = $2 }
+		/^[[:space:]]*Status:/      { st = $2 }
+		/^[[:space:]]*ID:/          { print d "|" v "|" st "|" $2 }')
+
+	own=$(mcfg_uploaded_ids | tr '\n' ' ')
+	dup=$(printf '%s\n' "$rows" | awk -F'|' -v own="$own" '
+		function is_ours(id,   n, a, i) {
+			if (own == "")
+				return 0
+			n = split(own, a, " ")
+			for (i = 1; i <= n; i++)
+				if (a[i] == id)
+					return 1
+			return 0
+		}
+		function lower(v, bv) {
+			return bv == "" || length(v) < length(bv) ||
+			       (length(v) == length(bv) && v < bv)
+		}
+		$1 == "" { next }
+		{ n[$1]++; row[NR] = $0 }
+		END {
+			for (i = 1; i <= NR; i++) {
+				split(row[i], f, "|")
+				if (f[1] == "")
+					continue
+				min = ""
+				group_has_ours = 0
+				for (j = 1; j <= NR; j++) {
+					split(row[j], g, "|")
+					if (g[1] != f[1])
+						continue
+					if (is_ours(g[4]))
+						group_has_ours = 1
+					if (lower(g[2], min))
+						min = g[2]
+				}
+				if (group_has_ours) {
+					if (is_ours(f[4]))
+						print "uploaded|" f[1] "|" f[2] "|" f[3] "|" f[4]
+				} else if (n[f[1]] > 1 && f[2] != min) {
+					print "duplicate|" f[1] "|" f[2] "|" f[3] "|" f[4]
+				}
+			}
+		}')
+
+	if [ -z "$dup" ]; then
+		echo "No duplicate or uploaded PDC configs."
+	else
+		printf '%s\n' "$dup" | while IFS='|' read -r kind desc ver st id; do
+			if [ "$do_delete" = "delete" ]; then
+				[ "$st" = "Active" ] &&
+					qmi_retry qmicli -p -d "$qmi" --pdc-deactivate-config="software,$id" >/dev/null 2>&1
+				if qmi_retry qmicli -p -d "$qmi" --pdc-delete-config="software,$id" >/dev/null 2>&1; then
+					echo "deleted ($kind): $desc $ver ($id)"
+					mcfg_forget_upload "$id"
+				else
+					echo "FAILED to delete ($kind): $desc $ver ($id)" >&2
+				fi
+			else
+				echo "$kind: $desc $ver ($id)"
+				[ "$st" = "Active" ] &&
+					echo "  qmicli -p -d $qmi --pdc-deactivate-config=software,$id"
+				echo "  qmicli -p -d $qmi --pdc-delete-config=software,$id"
+			fi
+		done
+		[ "$do_delete" = "delete" ] && wait_modem_back "$qmi"
+	fi
+
+	restore_mcfg_autoselect
+
+	echo "PDC store now:"
+	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
+		sed -n '/Description:/,/ID:/p'
+}
+
+case "${1:-}" in
+	--restore-mcfg)
+		[ "${2:-}" = "--delete" ] && action=delete || action=list
+		restore_mcfg "" "$action"
+		exit 0
+		;;
+esac
+
 if [ "${QCOM_CARRIER_AUTOCFG_LIB_ONLY:-0}" = "1" ]; then
 	return 0 2>/dev/null || exit 0
 fi
