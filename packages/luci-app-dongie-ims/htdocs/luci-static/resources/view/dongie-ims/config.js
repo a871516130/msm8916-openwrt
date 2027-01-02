@@ -109,8 +109,7 @@ return view.extend({
 
 		s = m.section(form.NamedSection, 'main', 'dongie-ims', _('服务配置'));
 
-		s.option(form.Flag, 'enabled', _('启用服务'))
-			.description(_('开机自动启动 dongie-ims 并注册 IMS。'));
+		s.option(form.Flag, 'enabled', _('启用服务'), _('开机自动启动 dongie-ims 并注册 IMS。'));
 
 		s.option(form.ListValue, 'mode', _('接入模式'))
 			.value('volte', _('VoLTE（推荐，当前可用）'))
@@ -118,22 +117,19 @@ return view.extend({
 			.value('volte+vowifi', _('VoLTE 优先，失败回退 VoWiFi'))
 			.value('vowifi+volte', _('VoWiFi 优先，失败回退 VoLTE'));
 
-		s.option(form.Value, 'volte_iface', _('VoLTE 网卡'))
-			.description(_('固定为 wwan1，避免与 wwan0 主上行竞争。'));
+		s.option(form.Value, 'volte_iface', _('VoLTE 网卡'), _('固定为 wwan1，避免与 wwan0 主上行竞争。'));
 
 		s.option(form.ListValue, 'volte_pdn_type', _('IMS PDN 地址族'))
 			.value('ipv4v6', _('双栈 ipv4v6（自动回退）'))
 			.value('ipv4', _('仅 IPv4'))
 			.value('ipv6', _('仅 IPv6'));
 
-		s.option(form.Flag, 'sip_enabled', _('启用内置 SIP 服务端'))
-			.description(_('供手机 SIP 客户端注册接打，realm 为 dongie，digest MD5。'));
+		s.option(form.Flag, 'sip_enabled', _('启用内置 SIP 服务端'), _('供手机 SIP 客户端注册接打，realm 为 dongie，digest MD5。'));
 		s.option(form.Value, 'sip_port', _('SIP 监听端口'));
 		s.option(form.Value, 'sip_user', _('SIP 账号'));
 		s.option(form.Value, 'sip_password', _('SIP 密码'))
 			.password(true);
-		s.option(form.Value, 'sip_allow', _('SIP 允许网段'))
-			.description(_('允许访问 SIP 服务的客户端 CIDR，例如 192.168.1.0/24。'));
+		s.option(form.Value, 'sip_allow', _('SIP 允许网段'), _('允许访问 SIP 服务的客户端 CIDR，例如 192.168.1.0/24。'));
 
 		s.option(form.ListValue, 'on_call', _('来电策略'))
 			.value('ring', _('振铃'))
