@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# OpenWrt package for dongie-ims, VoWiFi only.
+# OpenWrt package for dongie-ims (userspace IMS: VoLTE / VoWiFi).
 #
 # dongie-ims links patched copies of ims-go and wwan-go, so it cannot be built
 # from the module cache: scripts/vendor.sh vendors the modules and applies
@@ -63,17 +63,20 @@ define Package/dongie-ims
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=Telephony
-  TITLE:=Userspace IMS/VoWiFi daemon for MSM8916 sticks
+  TITLE:=Userspace IMS/VoLTE/VoWiFi daemon for MSM8916 sticks
   URL:=https://github.com/derpyspike/dongie-ims
   DEPENDS:=+modemmanager
   USERID:=dongie:dongie
 endef
 
 define Package/dongie-ims/description
-  Keeps the SIM registered with the carrier's IMS core over VoWiFi
-  (IKEv2/SWu to the ePDG, EAP-AKA through ModemManager's qmi-proxy). The
-  tunnel runs in userspace, so no interface, route or modem profile is
-  touched. VoWiFi only: the VoLTE path is not enabled by this package.
+  Keeps the SIM registered with the carrier's IMS core in userspace.
+  VoWiFi: IKEv2/SWu to the ePDG with EAP-AKA through ModemManager's
+  qmi-proxy, without touching the modem's PDC/MCFG configuration.
+  VoLTE: opens an IMS PDN on a secondary SMD QMI channel (DATA6_CNTL ->
+  wwan1 by default) via rpmsg_char and bam-dmux, with policy routing in
+  table 1006 so the main internet uplink is untouched.
+  Disabled by default; select mode in /etc/config/dongie-ims.
 endef
 
 define Package/dongie-ims/conffiles
