@@ -1,0 +1,166 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "VoLTE / IMS"
+msgstr "VoLTE / IMS"
+
+msgid "基于用户态 IMS 的 VoLTE 通话与内置 SIP 服务端，供手机 SIP 客户端注册接打。"
+msgstr "基于用户态 IMS 的 VoLTE 通话与内置 SIP 服务端，供手机 SIP 客户端注册接打。"
+
+msgid "IMS 运行状态"
+msgstr "IMS 运行状态"
+
+msgid "正在读取..."
+msgstr "正在读取..."
+
+msgid "服务未运行或无法读取"
+msgstr "服务未运行或无法读取"
+
+msgid "IMS 注册"
+msgstr "IMS 注册"
+
+msgid "已注册"
+msgstr "已注册"
+
+msgid "未注册"
+msgstr "未注册"
+
+msgid "接入方式"
+msgstr "接入方式"
+
+msgid "模式"
+msgstr "模式"
+
+msgid "本机号码 / 公网身份"
+msgstr "本机号码 / 公网身份"
+
+msgid "内网 IP"
+msgstr "内网 IP"
+
+msgid "P-CSCF"
+msgstr "P-CSCF"
+
+msgid "注册次数"
+msgstr "注册次数"
+
+msgid "最近错误"
+msgstr "最近错误"
+
+msgid "SIP 服务器"
+msgstr "SIP 服务器"
+
+msgid "监听端口 %s"
+msgstr "监听端口 %s"
+
+msgid "未启动"
+msgstr "未启动"
+
+msgid "已注册分机"
+msgstr "已注册分机"
+
+msgid "最近通话"
+msgstr "最近通话"
+
+msgid "IMS 短信"
+msgstr "IMS 短信"
+
+msgid "服务配置"
+msgstr "服务配置"
+
+msgid "启用服务"
+msgstr "启用服务"
+
+msgid "开机自动启动 dongie-ims 并注册 IMS。"
+msgstr "开机自动启动 dongie-ims 并注册 IMS。"
+
+msgid "接入模式"
+msgstr "接入模式"
+
+msgid "VoLTE（推荐，当前可用）"
+msgstr "VoLTE（推荐，当前可用）"
+
+msgid "VoWiFi"
+msgstr "VoWiFi"
+
+msgid "VoLTE 优先，失败回退 VoWiFi"
+msgstr "VoLTE 优先，失败回退 VoWiFi"
+
+msgid "VoWiFi 优先，失败回退 VoLTE"
+msgstr "VoWiFi 优先，失败回退 VoLTE"
+
+msgid "VoLTE 网卡"
+msgstr "VoLTE 网卡"
+
+msgid "固定为 wwan1，避免与 wwan0 主上行竞争。"
+msgstr "固定为 wwan1，避免与 wwan0 主上行竞争。"
+
+msgid "IMS PDN 地址族"
+msgstr "IMS PDN 地址族"
+
+msgid "双栈 ipv4v6（自动回退）"
+msgstr "双栈 ipv4v6（自动回退）"
+
+msgid "仅 IPv4"
+msgstr "仅 IPv4"
+
+msgid "仅 IPv6"
+msgstr "仅 IPv6"
+
+msgid "启用内置 SIP 服务端"
+msgstr "启用内置 SIP 服务端"
+
+msgid "供手机 SIP 客户端注册接打，realm 为 dongie，digest MD5。"
+msgstr "供手机 SIP 客户端注册接打，realm 为 dongie，digest MD5。"
+
+msgid "SIP 监听端口"
+msgstr "SIP 监听端口"
+
+msgid "SIP 账号"
+msgstr "SIP 账号"
+
+msgid "SIP 密码"
+msgstr "SIP 密码"
+
+msgid "SIP 允许网段"
+msgstr "SIP 允许网段"
+
+msgid "允许访问 SIP 服务的客户端 CIDR，例如 192.168.1.0/24。"
+msgstr "允许访问 SIP 服务的客户端 CIDR，例如 192.168.1.0/24。"
+
+msgid "来电策略"
+msgstr "来电策略"
+
+msgid "振铃"
+msgstr "振铃"
+
+msgid "忙线拒绝 (486)"
+msgstr "忙线拒绝 (486)"
+
+msgid "日志级别"
+msgstr "日志级别"
+
+msgid "操作"
+msgstr "操作"
+
+msgid "重启服务"
+msgstr "重启服务"
+
+msgid "重启 dongie-ims 会中断当前 VoLTE 通话，确定继续？"
+msgstr "重启 dongie-ims 会中断当前 VoLTE 通话，确定继续？"
+
+msgid "取消"
+msgstr "取消"
+
+msgid "重启"
+msgstr "重启"
+
+msgid "重启 IMS 服务"
+msgstr "重启 IMS 服务"
+
+msgid "服务已重启"
+msgstr "服务已重启"
+
+msgid "重启失败"
+msgstr "重启失败"

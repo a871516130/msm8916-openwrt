@@ -1,0 +1,15 @@
+{
+	"luci-app-dongie-ims": {
+		"description": "Grant access to dongie-ims VoLTE/SIP configuration",
+		"read": {
+			"uci": [ "dongie-ims" ],
+			"ubus": { "service": [ "list" ] }
+		},
+		"write": {
+			"uci": [ "dongie-ims" ],
+			"file": {
+				"/etc/init.d/dongie-ims": [ "exec" ]
+			}
+		}
+	}
+}

@@ -455,3 +455,5 @@ CONFIG_PACKAGE_luci-i18n-sqm-zh-cn=y
 # CONFIG_PACKAGE_luci-app-turboacc is not set
 # CONFIG_PACKAGE_luci-i18n-turboacc-zh-cn is not set
 CONFIG_PACKAGE_dongie-ims=y
+CONFIG_PACKAGE_luci-app-dongie-ims=y
+CONFIG_PACKAGE_luci-i18n-dongie-ims-zh-cn=y

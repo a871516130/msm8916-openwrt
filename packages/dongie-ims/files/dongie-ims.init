@@ -41,6 +41,18 @@ start_service() {
 
 	mkdir -p "$state_dir" "${socket%/*}"
 
+	# uhttpd runs CGI scripts as nobody; let it read the 0660 root:<group>
+	# API socket so the LuCI status page needs no setuid/setgid helper.
+	if [ -f /etc/group ] && [ -n "$group" ]; then
+		awk -F: -v OFS=: -v g="$group" '
+			$1 == g && $4 !~ /(^|,)nobody(,|$)/ {
+				$4 = ($4 == "" ? "nobody" : $4 ",nobody"); changed = 1
+			}
+			{ print }
+			END { exit !changed }
+		' /etc/group > /etc/group.dongie-ims && mv /etc/group.dongie-ims /etc/group
+	fi
+
 	printf '%s\n' "$mode" > "$state_dir/mode"
 
 	# Built-in SIP server for phone softphones (digest realm "dongie").
