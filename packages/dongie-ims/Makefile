@@ -12,7 +12,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dongie-ims
 PKG_VERSION:=0.5.2
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/derpyspike/dongie-ims.git
@@ -76,7 +76,8 @@ define Package/dongie-ims/description
   VoLTE: opens an IMS PDN on a secondary SMD QMI channel (DATA6_CNTL ->
   wwan1 by default) via rpmsg_char and bam-dmux, with policy routing in
   table 1006 so the main internet uplink is untouched.
-  Disabled by default; select mode in /etc/config/dongie-ims.
+  Enabled by default in VoLTE mode with a built-in SIP server (port 5060)
+  for phone softphones; configure mode and SIP account in /etc/config/dongie-ims.
 endef
 
 define Package/dongie-ims/conffiles
